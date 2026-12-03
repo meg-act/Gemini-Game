@@ -58,6 +58,13 @@ const panelDengo = new DenGoControllerManager({
   onAction: (actionId, btnKey) => {
     sendCmd('dengoAction', { dengoAction: actionId, buttonKey: btnKey });
   },
+  onStartButtonDown: () => {
+    if (!state.isDrivingStarted) {
+      sendCmd('dengoStartDown');
+      return true;
+    }
+    return false;
+  },
 });
 
 function notifyFocusState() {

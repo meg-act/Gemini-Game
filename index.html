@@ -24,95 +24,174 @@
     <main id="app-root">
       <canvas id="sim-canvas" aria-label="JR常磐線 3D運転席ビュー"></canvas>
 
-      <!-- 開始オーバーレイ（背景ではリアルタイム3D夕景をそのまま描画） -->
+      <!-- ホーム画面（背景は展望ショーケースカメラのみ描画し、自列車物理は完全停止） -->
       <section id="start-overlay" class="overlay-backdrop" aria-labelledby="sim-title">
-        <div class="start-panel">
-          <header class="start-header">
-            <p class="route-kicker">JR EAST JOBAN RAPID LINE · JJ02 → JJ05 · REAL SCALE 5.2 KM</p>
-            <h1 id="sim-title">JR常磐線 運転シミュレーター</h1>
-            <p class="route-subtitle">日暮里 ▸ 三河島 ▸ 南千住 ▸ 隅田川橋梁 ▸ 北千住</p>
+        <div class="home-shell">
+          <header class="home-header">
+            <div class="home-title-block">
+              <p class="route-kicker">JR EAST JOBAN RAPID LINE · E531 SERIES (K401 · 10 CARS) · REAL SCALE 5.2 KM</p>
+              <h1 id="sim-title">JR常磐線 運転シミュレーター</h1>
+            </div>
+            <div id="start-ctrl-badge" class="home-ctrl-pill">
+              マスコン未検出 — USB接続後、ボタンを押すかハンドルを動かすと自動認識
+            </div>
           </header>
 
-          <div class="config-grid">
-            <div class="config-group">
-              <label class="config-label">運転種別</label>
-              <div class="seg-buttons" id="service-select">
-                <button type="button" class="seg-btn active" data-service="rapid" id="btn-service-rapid">
-                  快速（各駅停車）
-                </button>
-                <button type="button" class="seg-btn" data-service="special_rapid" id="btn-service-special">
-                  特別快速（直行）
-                </button>
+          <!-- 路線・停車駅ビジュアル路線図 -->
+          <div class="home-route-bar" aria-label="路線図">
+            <div class="route-node active-origin" data-route-st="nippori">
+              <span class="st-code">JJ02</span>
+              <span class="st-name">日暮里</span>
+              <span class="st-stop-tag">始発</span>
+            </div>
+            <div class="route-track-line"></div>
+            <div class="route-node" data-route-st="mikawashima">
+              <span class="st-code">JJ03</span>
+              <span class="st-name">三河島</span>
+              <span class="st-stop-tag" id="route-tag-mikawashima">停車</span>
+            </div>
+            <div class="route-track-line"></div>
+            <div class="route-node" data-route-st="minamisenju">
+              <span class="st-code">JJ04</span>
+              <span class="st-name">南千住</span>
+              <span class="st-stop-tag" id="route-tag-minamisenju">停車</span>
+            </div>
+            <div class="route-track-line bridge">
+              <span class="bridge-tag">隅田川橋梁</span>
+            </div>
+            <div class="route-node terminal" data-route-st="kitasenju">
+              <span class="st-code">JJ05</span>
+              <span class="st-name">北千住</span>
+              <span class="st-stop-tag">終着</span>
+            </div>
+          </div>
+
+          <div class="home-grid">
+            <!-- 左カラム：列車種別・発車駅・天候・音源セットアップ -->
+            <div class="home-card">
+              <h2 class="home-card-title">運転条件・環境セットアップ</h2>
+
+              <div class="config-group">
+                <label class="config-label">列車種別</label>
+                <div class="seg-buttons" id="service-select">
+                  <button type="button" class="seg-btn active" data-service="rapid" id="btn-service-rapid">
+                    快速（各駅停車 · 4駅）
+                  </button>
+                  <button type="button" class="seg-btn" data-service="special_rapid" id="btn-service-special">
+                    特別快速（日暮里 ▸ 北千住 直行）
+                  </button>
+                </div>
+              </div>
+
+              <div class="config-group">
+                <label class="config-label">発車駅・開始地点</label>
+                <div class="seg-buttons" id="start-station-select">
+                  <button type="button" class="seg-btn active" data-start-dist="0" data-st-id="nippori">
+                    日暮里 4番線 (0.0 km)
+                  </button>
+                  <button type="button" class="seg-btn" data-start-dist="1200" data-st-id="mikawashima">
+                    三河島 2番線 (1.2 km)
+                  </button>
+                  <button type="button" class="seg-btn" data-start-dist="3400" data-st-id="minamisenju">
+                    南千住 1番線 (3.4 km)
+                  </button>
+                </div>
+              </div>
+
+              <div class="config-group">
+                <label class="config-label">空と光の時間帯 ＆ 天候条件</label>
+                <div class="seg-buttons" id="time-select">
+                  <button type="button" class="seg-btn active" data-preset="magic_hour" id="btn-preset-magic">
+                    茜色マジックアワー
+                  </button>
+                  <button type="button" class="seg-btn" data-preset="golden_hour" id="btn-preset-golden">
+                    黄金色の夕暮れ
+                  </button>
+                  <button type="button" class="seg-btn" data-preset="twilight" id="btn-preset-twilight">
+                    群青の薄暮
+                  </button>
+                </div>
+                <div class="seg-buttons" id="weather-select" style="margin-top: 6px">
+                  <button type="button" class="seg-btn active" data-weather="clear" id="btn-weather-clear">
+                    晴天（ドライレール）
+                  </button>
+                  <button type="button" class="seg-btn" data-weather="rain" id="btn-weather-rain">
+                    雨天（ワイパー・耐雪制動・湿潤粘着）
+                  </button>
+                </div>
+              </div>
+
+              <div class="config-group">
+                <label class="config-label">実録サンプリング音源（任意 · ドラッグ＆ドロップ対応）</label>
+                <div class="ctrl-start-row">
+                  <span id="sample-status-label" class="ctrl-status-pill">
+                    未選択 — 配置または選択した音源 (.wav / .mp3 / .ogg) から自動再生
+                  </span>
+                  <button type="button" class="seg-btn ctrl-open-btn" id="btn-load-samples">
+                    音源を選択
+                  </button>
+                  <input type="file" id="input-audio-samples" multiple accept="audio/*" hidden />
+                </div>
               </div>
             </div>
 
-            <div class="config-group">
-              <label class="config-label">空と光の時間帯 ＆ 天候</label>
-              <div class="seg-buttons" id="time-select">
-                <button type="button" class="seg-btn active" data-preset="magic_hour" id="btn-preset-magic">
-                  茜色マジックアワー
-                </button>
-                <button type="button" class="seg-btn" data-preset="golden_hour" id="btn-preset-golden">
-                  黄金色の夕暮れ
-                </button>
-                <button type="button" class="seg-btn" data-preset="twilight" id="btn-preset-twilight">
-                  群青の薄暮
-                </button>
+            <!-- 右カラム：『電車でGO!』コントローラー テストベンチ ＆ 操作ガイド -->
+            <div class="home-card">
+              <div class="home-card-head">
+                <h2 class="home-card-title">マスコン動作確認ベンチ（ホーム中は列車停止）</h2>
+                <span id="home-live-notch-badge" class="ctrl-live-badge">---</span>
               </div>
-              <div class="seg-buttons" id="weather-select" style="margin-top: 8px">
-                <button type="button" class="seg-btn active" data-weather="clear" id="btn-weather-clear">
-                  晴天（ドライレール）
-                </button>
-                <button type="button" class="seg-btn" data-weather="rain" id="btn-weather-rain">
-                  雨天（ワイパー・耐雪制動・湿潤粘着）
-                </button>
-              </div>
-            </div>
-            <div class="config-group" style="grid-column: 1 / -1">
-              <label class="config-label">実録サンプリング音源（任意 · src/audio/samples/ 同梱またはここで直接読込）</label>
-              <div class="ctrl-start-row">
-                <span id="sample-status-label" class="ctrl-status-pill">
-                  未選択 — 配置または選択した音源 (.wav / .mp3 / .ogg) から自動で実音再生へ切り替わります
-                </span>
-                <button type="button" class="seg-btn ctrl-open-btn" id="btn-load-samples">
-                  音源ファイルを選択
-                </button>
-                <input type="file" id="input-audio-samples" multiple accept="audio/*" hidden />
-              </div>
-            </div>
 
-            <div class="config-group" style="grid-column: 1 / -1">
-              <label class="config-label">
-                専用マスコン接続（PS『電車でGO!』コントローラー ＋ ELECOM JC-PS101USV / USBマスコン対応）
-              </label>
-              <div class="ctrl-start-row">
-                <span id="start-ctrl-badge" class="ctrl-status-pill">
-                  未検出 — USB接続後、A/B/STARTボタンを押すかハンドルを動かすと自動認識します
-                </span>
-                <button type="button" class="seg-btn ctrl-open-btn" id="btn-open-ctrl-start">
-                  コントローラー設定・動作確認
+              <p class="home-bench-hint">
+                ここでハンドルやボタンを自由に動かして <strong>EB〜N〜P4〜P5</strong> の反応を確認できます（背景の列車は発車しません）。運転開始は <strong>START ボタン</strong> です。
+              </p>
+
+              <div id="home-live-notches" class="ctrl-notch-strip"></div>
+
+              <div class="ctrl-btn-lamps" id="home-live-buttons">
+                <span class="ctrl-lamp" data-home-lamp="a">A 電笛</span>
+                <span class="ctrl-lamp" data-home-lamp="b">B 空笛</span>
+                <span class="ctrl-lamp" data-home-lamp="c">C 扉/EB</span>
+                <span class="ctrl-lamp" data-home-lamp="select">SELECT メロ</span>
+                <span class="ctrl-lamp" data-home-lamp="start">START 開始</span>
+              </div>
+
+              <div class="home-ctrl-actions">
+                <button
+                  type="button"
+                  class="ctrl-action-btn"
+                  id="btn-home-reset-zone"
+                  title="物理ハンドルを N に置いた状態で押すと N/P4 判定を N 側へ即座にリセットします"
+                >
+                  現在位置を N 基準に補正
                 </button>
+                <button type="button" class="ctrl-action-btn accent" id="btn-open-ctrl-start">
+                  詳細設定・ボタン割当・実機学習
+                </button>
+              </div>
+
+              <div class="home-key-guide">
+                <div class="key-item"><kbd>S</kbd>/<kbd>↓</kbd> 加速 · <kbd>W</kbd>/<kbd>↑</kbd> 制動 · <kbd>Space</kbd> N · <kbd>E</kbd> 非常</div>
+                <div class="key-item"><kbd>D</kbd> 扉開閉（<strong>扉開中は絶対EBロック</strong>）· <kbd>X</kbd> EBリセット</div>
+                <div class="key-item"><kbd>H</kbd> 警笛 · <kbd>F</kbd> 駅メロ · <kbd>L</kbd> 前照灯 · <kbd>R</kbd> 雨天 · <kbd>Y</kbd> ワイパー</div>
+                <div class="key-item"><kbd>ドラッグ</kbd>/<kbd>←→</kbd> 360°見回し · <kbd>V</kbd> 視点 · <kbd>P</kbd> 別窓計器 · <kbd>T</kbd> 時間停止</div>
               </div>
             </div>
           </div>
 
-          <div class="controls-summary">
-            <div class="key-item" style="grid-column: 1 / -1">
-              <kbd>電車でGO!</kbd> 全15段直結 · <kbd>A</kbd> 電笛 · <kbd>B</kbd> 空笛 · <kbd>C</kbd> 扉/EBリセット · <kbd>SELECT</kbd> 駅メロ · <kbd>START</kbd> 視点
-            </div>
-            <div class="key-item"><kbd>S</kbd> / <kbd>↓</kbd> 手前に引く（ブレーキ解除・加速 P1〜P5）</div>
-            <div class="key-item"><kbd>W</kbd> / <kbd>↑</kbd> 奥に押す（力行解除・制動 B1〜B8）</div>
-            <div class="key-item"><kbd>Space</kbd> 惰行 (N) · <kbd>BS</kbd>/<kbd>E</kbd> 非常 · <kbd>X</kbd> EBリセット</div>
-            <div class="key-item"><kbd>ドラッグ</kbd> / <kbd>←</kbd><kbd>→</kbd> 360°見回し · <kbd>C</kbd> 正面戻し</div>
-            <div class="key-item"><kbd>H</kbd> / <kbd>Enter</kbd> 警笛 · <kbd>L</kbd> 前照灯 · <kbd>D</kbd> ドア · <kbd>F</kbd> 駅メロ</div>
-            <div class="key-item"><kbd>R</kbd> 雨天モード · <kbd>Y</kbd> ワイパー · <kbd>B</kbd> 耐雪制動</div>
-            <div class="key-item"><kbd>V</kbd> 視点切替 · <kbd>P</kbd> 別窓計器パネル (SideCar)</div>
-            <div class="key-item"><kbd>T</kbd> ザ・ワールド（時間停止・自列車10両外装鑑賞）</div>
-          </div>
-
-          <button type="button" id="btn-start-drive" class="primary-drive-btn">
-            運転席に着く（音声エンジン起動）
-          </button>
+          <footer class="home-footer">
+            <button
+              type="button"
+              id="btn-home-popout-panel"
+              class="home-secondary-btn"
+              title="iPad (SideCar) やサブ画面用のE531系LCD計器モニタを別ウィンドウで開きます"
+            >
+              別窓計器パネルを開く (SideCar)
+            </button>
+            <button type="button" id="btn-start-drive" class="primary-drive-btn home-primary-btn">
+              運転開始 — 運転席に着く（START ボタン / Enter）
+            </button>
+          </footer>
         </div>
       </section>
 
@@ -121,6 +200,14 @@
         <!-- 上部：環境・区間ジャンプ・視点バー -->
         <header class="hud-topbar">
           <div class="route-status-bar">
+            <button
+              type="button"
+              id="btn-return-home"
+              class="hud-home-btn"
+              title="運転を中断してホーム画面（条件・マスコン設定）へ戻る"
+            >
+              ◂ ホーム
+            </button>
             <span class="line-badge" id="hud-line-badge">JJ 快速</span>
             <span class="section-label" id="hud-zone-label">日暮里駅構内</span>
           </div>
@@ -299,6 +386,14 @@
                 未検出 — コントローラー→JC-PS101USV→USBハブ→Macを接続し、A / B / START のいずれかを押してください
               </div>
               <div class="ctrl-conn-actions">
+                <button
+                  type="button"
+                  id="btn-ctrl-reset-zone"
+                  class="ctrl-action-btn"
+                  title="物理ハンドルを N に置いた状態で押すと N/P4 判定を N 側へリセットします"
+                >
+                  N位置に基準補正
+                </button>
                 <button type="button" id="btn-ctrl-sync-now" class="ctrl-action-btn">
                   ハンドル位置を再同期
                 </button>

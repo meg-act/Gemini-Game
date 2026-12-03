@@ -36,9 +36,20 @@ const commsCaption = document.getElementById('comms-caption');
 const startCtrlBadge = document.getElementById('start-ctrl-badge');
 const btnOpenCtrlStart = document.getElementById('btn-open-ctrl-start');
 const btnOpenCtrlHud = document.getElementById('btn-open-ctrl-hud');
+const btnHomeResetZone = document.getElementById('btn-home-reset-zone');
+const btnHomePopoutPanel = document.getElementById('btn-home-popout-panel');
+const homeLiveNotchBadge = document.getElementById('home-live-notch-badge');
+const homeLiveNotches = document.getElementById('home-live-notches');
+const homeLiveButtons = document.getElementById('home-live-buttons');
+const startStationSelect = document.getElementById('start-station-select');
+const routeTagMikawashima = document.getElementById('route-tag-mikawashima');
+const routeTagMinamisenju = document.getElementById('route-tag-minamisenju');
+const btnReturnHome = document.getElementById('btn-return-home');
+
 const controllerModal = document.getElementById('controller-modal');
 const btnCloseCtrlModal = document.getElementById('btn-close-ctrl-modal');
 const ctrlModalStatus = document.getElementById('ctrl-modal-status');
+const btnCtrlResetZone = document.getElementById('btn-ctrl-reset-zone');
 const btnCtrlSyncNow = document.getElementById('btn-ctrl-sync-now');
 const btnCtrlWebHid = document.getElementById('btn-ctrl-webhid');
 const ctrlProfileSelect = document.getElementById('ctrl-profile-select');
@@ -189,6 +200,11 @@ function applyWeatherMode(mode, { silentToast = false } = {}) {
   }
 }
 
+// --- ホーム画面の発車駅状態 ＆ ゼロノッチ安全インターロック ---
+let selectedStartDistance = 0;
+let selectedStartStationId = 'nippori';
+let isZeroNotchLocked = false;
+
 // --- ノッチラダー UI 構築（操作音は物理コントローラーに委ねるため合成クリック音なし） ---
 const notchChipEls = [];
 NOTCH_STEPS.forEach((step, index) => {
@@ -199,10 +215,14 @@ NOTCH_STEPS.forEach((step, index) => {
   btn.title = `${step.label}`;
   btn.addEventListener('click', () => {
     sound.init();
-    if (physics.doorsOpen && index > NEUTRAL_INDEX) {
-      showToast('扉が開いています。Dキーまたは「扉閉」ボタンで扉を閉めてください。', 2800);
+    if (physics.doorsOpen) {
+      physics.notchIndex = 0;
+      syncNotchHud();
+      broadcastCockpitTelemetry(null, true);
+      showToast('戸開EBロック中：扉が開いている間は非常ブレーキ (EB) で固定されます', 2800);
       return;
     }
+    isZeroNotchLocked = false;
     physics.notifyDriverActivity();
     sound.setEbBuzzerActive(false);
     if (physics.notchIndex !== index) {
@@ -225,12 +245,12 @@ function syncNotchHud() {
 syncNotchHud();
 
 function syncDoorButton() {
-  btnDoors.textContent = physics.doorsOpen ? '扉開中' : '扉閉';
+  btnDoors.textContent = physics.doorsOpen ? '扉開中 (EB)' : '扉閉';
   btnDoors.classList.toggle('doors-open', physics.doorsOpen);
 }
 syncDoorButton();
 
-// --- スタートオーバーレイの設定ボタン ＆ 実録サンプリング音源ローダー ---
+// --- ホーム画面の路線図・発車駅セレクター ＆ 実録サンプリング音源ローダー ---
 const btnLoadSamples = document.getElementById('btn-load-samples');
 const inputAudioSamples = document.getElementById('input-audio-samples');
 const sampleStatusLabel = document.getElementById('sample-status-label');
@@ -268,6 +288,32 @@ window.addEventListener('drop', (e) => {
   }
 });
 
+function syncHomeRouteDiagram() {
+  const isSpecial = physics.serviceType === 'special_rapid';
+  if (routeTagMikawashima) {
+    routeTagMikawashima.textContent = isSpecial ? '通過' : selectedStartStationId === 'mikawashima' ? '始発' : '停車';
+  }
+  if (routeTagMinamisenju) {
+    routeTagMinamisenju.textContent = isSpecial ? '通過' : selectedStartStationId === 'minamisenju' ? '始発' : '停車';
+  }
+  document.querySelectorAll('.home-route-bar .route-node').forEach((node) => {
+    const stId = node.dataset.routeSt;
+    node.classList.toggle('active-origin', stId === selectedStartStationId);
+    const isPassed =
+      (isSpecial && (stId === 'mikawashima' || stId === 'minamisenju')) ||
+      (selectedStartDistance >= 1200 && stId === 'nippori') ||
+      (selectedStartDistance >= 3400 && stId === 'mikawashima');
+    node.classList.toggle('passed-station', isPassed && stId !== selectedStartStationId);
+  });
+  if (startStationSelect) {
+    startStationSelect.querySelectorAll('[data-start-dist]').forEach((b) => {
+      const dist = Number(b.dataset.startDist);
+      b.disabled = isSpecial && dist > 0;
+      b.classList.toggle('active', dist === selectedStartDistance);
+    });
+  }
+}
+
 document.getElementById('service-select').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-service]');
   if (!btn) return;
@@ -278,7 +324,29 @@ document.getElementById('service-select').addEventListener('click', (e) => {
   physics.setServiceType(svc);
   hudLineBadge.textContent = svc === 'special_rapid' ? 'JJ 特快' : 'JJ 快速';
   hudLineBadge.classList.toggle('special', svc === 'special_rapid');
+
+  if (svc === 'special_rapid' && selectedStartDistance > 0) {
+    selectedStartDistance = 0;
+    selectedStartStationId = 'nippori';
+    if (!isDrivingStarted) physics.reset(0);
+  }
+  syncHomeRouteDiagram();
 });
+
+if (startStationSelect) {
+  startStationSelect.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-start-dist]');
+    if (!btn || btn.disabled) return;
+    selectedStartDistance = Number(btn.dataset.startDist) || 0;
+    selectedStartStationId = btn.dataset.stId || 'nippori';
+    if (!isDrivingStarted) {
+      physics.reset(selectedStartDistance);
+      announcements.reset(selectedStartDistance);
+    }
+    syncHomeRouteDiagram();
+  });
+}
+syncHomeRouteDiagram();
 
 document.getElementById('time-select').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-preset]');
@@ -304,12 +372,95 @@ function startDrivingSession() {
   if (isDrivingStarted) return;
   isDrivingStarted = true;
   sound.init();
+
+  // ホーム画面でのテスト入力に影響されないよう、選択された発車駅で車両物理・放送をクリーン初期化
+  physics.reset(selectedStartDistance);
+  announcements.reset(selectedStartDistance);
+  wasMovingSinceStop = false;
+  cabView.resetLookOffset();
+  sound.stopDepartureMelody();
+  sound.setAtsChimeActive(false);
+  sound.setEbBuzzerActive(false);
+
+  // 物理コントローラー接続時は安全を確認して初期ノッチを同期（力行位置のままSTARTした場合はB4でゼロノッチ保護）
+  if (dengo.connected && dengo.confirmedNotchIndex !== null) {
+    if (dengo.confirmedNotchIndex <= NEUTRAL_INDEX) {
+      physics.notchIndex = dengo.confirmedNotchIndex;
+      isZeroNotchLocked = false;
+    } else {
+      physics.notchIndex = 5; // B4 保持
+      isZeroNotchLocked = true;
+    }
+  } else {
+    physics.notchIndex = 5;
+    isZeroNotchLocked = false;
+  }
+
+  syncNotchHud();
+  syncDoorButton();
+  broadcastCockpitTelemetry(null, true);
+
   startOverlay.classList.add('hidden');
   hudLayer.classList.remove('hidden');
-  showToast('日暮里駅 4番線 — ドラッグまたは←/→キーで運転室・客室を360°見回せます！', 4800);
+
+  const stLabels = {
+    0: '日暮里駅 4番線',
+    1200: '三河島駅 2番線',
+    3400: '南千住駅 1番線',
+  };
+  const stLabel = stLabels[selectedStartDistance] || '日暮里駅 4番線';
+  if (isZeroNotchLocked) {
+    showToast(
+      `${stLabel} — ハンドルが力行位置にあるためブレーキ保持中です。一度 N またはブレーキへ戻すと発車できます`,
+      5200
+    );
+  } else {
+    showToast(`${stLabel} — 出発準備完了（扉開中は絶対EBロック・ドラッグで360°見回し）`, 4500);
+  }
+}
+
+function returnToHomeScreen() {
+  if (!isDrivingStarted) return;
+  if (isTheWorldActive) {
+    setTheWorld(false, { silentToast: true });
+  }
+  isDrivingStarted = false;
+  isZeroNotchLocked = false;
+  wasMovingSinceStop = false;
+  heldKeys.clear();
+
+  sound.stopDepartureMelody();
+  sound.setAtsChimeActive(false);
+  sound.setEbBuzzerActive(false);
+  sound.update({
+    speedKmh: 0,
+    motorEffort: 0,
+    zoneType: 'station',
+    curvature: 0,
+    bcPressure: 0,
+    mrPressure: 840,
+    passingTrain: { intensity: 0, relSpeedKmh: 0, carPulse: 0 },
+  });
+  announcements.cancelAll();
+
+  physics.reset(selectedStartDistance);
+  announcements.reset(selectedStartDistance);
+  cabView.resetLookOffset();
+  syncNotchHud();
+  syncDoorButton();
+  broadcastCockpitTelemetry(null, true);
+
+  hudLayer.classList.add('hidden');
+  btnRestoreHud.classList.add('hidden');
+  isHudVisible = true;
+  startOverlay.classList.remove('hidden');
 }
 
 btnStartDrive.addEventListener('click', startDrivingSession);
+btnReturnHome?.addEventListener('click', () => {
+  returnToHomeScreen();
+  btnReturnHome.blur();
+});
 
 // --- ザ・ワールド（時間停止＋自由スペクテイターカメラ）状態 ---
 let isTheWorldActive = false;
@@ -451,6 +602,7 @@ function buildCockpitTelemetry(physState) {
 
   return {
     type: 'telemetry',
+    isDrivingStarted,
     speedKmh: st.speedKmh,
     speedLimit: speedLimitObj.limit,
     atsPatternSpeedKmh: st.atsPatternSpeedKmh ?? physics.atsPatternSpeedKmh,
@@ -733,6 +885,12 @@ if (btnPopoutPanel) {
     btnPopoutPanel.blur();
   });
 }
+if (btnHomePopoutPanel) {
+  btnHomePopoutPanel.addEventListener('click', () => {
+    openInstrumentPanel();
+    btnHomePopoutPanel.blur();
+  });
+}
 
 let isExternalPanelFocused = false;
 
@@ -763,15 +921,20 @@ function handleIncomingCockpitMessage(data) {
       isPanelConnected = true;
       syncPanelButton();
     }
+    if (data.action === 'dengoStartDown') {
+      if (!isDrivingStarted && !isControllerModalOpen()) {
+        startDrivingSession();
+      }
+      return;
+    }
     if (data.action === 'dengoAction') {
       executeControllerAction(data.dengoAction, data.buttonKey);
       return;
     }
-    if (!isDrivingStarted && data.action !== 'setNotch') {
-      startDrivingSession();
-    } else if (isDrivingStarted) {
-      sound.init();
+    if (!isDrivingStarted) {
+      return;
     }
+    sound.init();
 
     switch (data.action) {
       case 'setNotch': {
@@ -1054,19 +1217,38 @@ function handleDoorToggle() {
     if (platSt) {
       announcements.onDoorsClosing(platSt);
     }
+    // 物理コントローラー接続時：戸閉完了時に物理ハンドルが N 以下ならその位置へ同期、力行側なら EB ゼロノッチ保護を維持
+    if (dengo.connected && dengo.confirmedNotchIndex !== null) {
+      if (dengo.confirmedNotchIndex <= NEUTRAL_INDEX) {
+        physics.notchIndex = dengo.confirmedNotchIndex;
+        isZeroNotchLocked = false;
+      } else {
+        physics.notchIndex = 0; // EB 保持
+        isZeroNotchLocked = true;
+      }
+    } else {
+      isZeroNotchLocked = false;
+    }
   }
   sound.playDoorChime(res.doorsOpen);
   syncDoorButton();
   syncNotchHud();
   broadcastCockpitTelemetry(null, true);
-  showToast(res.doorsOpen ? '客室扉を開けました（発車時はFでメロディ→Dで閉扉）' : '戸閉完了 — 発車可能です', 2800);
+  if (res.doorsOpen) {
+    showToast('客室扉を開けました（扉開中は絶対EBロック作動 — F/SELECTで駅メロ・D/Cで閉扉）', 3200);
+  } else if (isZeroNotchLocked) {
+    showToast('戸閉完了（物理ハンドルが力行位置にあるためEB保持中 — 一度 N 以下へ戻してください）', 3800);
+  } else {
+    showToast('戸閉完了 — 発車可能です', 2600);
+  }
 }
 btnDoors.addEventListener('click', handleDoorToggle);
 
 // =========================================================================
 // 『電車でGO!』専用コントローラー（ELECOM JC-PS101USV / USBマスコン）統合制御
 //   - ハンドル操作音は物理コントローラー自体の打鍵音に委ねるため、合成クリック音は一切鳴らさない
-//   - 物理ノッチ変化時は EB装置60秒無操作タイマーを自動クリアし、戸閉保安インターロックに連動
+//   - ホーム画面中はテストベンチ表示のみ更新し、車両のノッチ・物理には一切影響させない
+//   - 運転中の扉開時は絶対EBロック (index 0) を厳守
 // =========================================================================
 
 function isControllerModalOpen() {
@@ -1076,42 +1258,51 @@ function isControllerModalOpen() {
 function applyControllerNotch(targetIdx, { initialSync = false } = {}) {
   if (!Number.isInteger(targetIdx) || targetIdx < 0 || targetIdx >= NOTCH_STEPS.length) return;
 
+  // ホーム画面でガチャガチャ動作確認している間は車両側ノッチを一切動かさない！
+  if (!isDrivingStarted) return;
+
   physics.notifyDriverActivity();
   sound.setEbBuzzerActive(false);
   announcements.onEbEvent({ type: 'reset' });
 
-  if (physics.doorsOpen && targetIdx > NEUTRAL_INDEX) {
-    if (physics.notchIndex !== NEUTRAL_INDEX) {
-      physics.notchIndex = NEUTRAL_INDEX;
+  // 扉開中は絶対EB (index 0) ロック！
+  if (physics.doorsOpen) {
+    if (physics.notchIndex !== 0) {
+      physics.notchIndex = 0;
       syncNotchHud();
       broadcastCockpitTelemetry(null, true);
     }
-    if (isDrivingStarted && !initialSync) {
-      showToast('戸閉保安作動中：CボタンまたはDキーで扉を閉めてから力行してください', 2600);
+    if (targetIdx !== 0 && !initialSync) {
+      showToast('戸開EBロック中：扉が開いている間は非常ブレーキ (EB) で固定されます', 2600);
     }
     return;
+  }
+
+  // ゼロノッチ安全インターロック（戸閉時や運転開始時にハンドルが P1〜P5 にあった場合、一度 N 以下へ戻すまで保護）
+  if (isZeroNotchLocked) {
+    if (targetIdx <= NEUTRAL_INDEX) {
+      isZeroNotchLocked = false;
+    } else {
+      if (!initialSync) {
+        showToast('ゼロノッチ安全ロック中：ハンドルを一度 N またはブレーキへ戻してください', 2600);
+      }
+      return;
+    }
   }
 
   if (physics.notchIndex !== targetIdx) {
     physics.notchIndex = targetIdx;
     syncNotchHud();
     broadcastCockpitTelemetry(null, true);
-    if (targetIdx === 0 && isDrivingStarted && !initialSync) {
+    if (targetIdx === 0 && !initialSync) {
       showToast('非常ブレーキ (EB) 投入', 2200);
     }
   }
 }
 
-function executeControllerAction(actionId, buttonKey) {
-  // モーダルを開いてボタン点灯テストを行っている間は運転操作を発火させない
-  if (isControllerModalOpen()) return;
-
-  if (!isDrivingStarted) {
-    if (buttonKey === 'start' || buttonKey === 'a' || actionId === 'horn_elec') {
-      startDrivingSession();
-    }
-    return;
-  }
+function executeControllerAction(actionId) {
+  // モーダル表示中またはホーム画面中は運転操作（警笛・ドア等）を発火させない（運転開始は START ボタン専用）
+  if (isControllerModalOpen() || !isDrivingStarted) return;
 
   sound.init();
   switch (actionId) {
@@ -1182,6 +1373,17 @@ if (ctrlLiveNotches) {
   });
 }
 
+const homeNotchCellEls = [];
+if (homeLiveNotches) {
+  NOTCH_STEPS.forEach((step) => {
+    const cell = document.createElement('div');
+    cell.className = `ctrl-notch-cell type-${step.type}`;
+    cell.textContent = step.id;
+    homeLiveNotches.appendChild(cell);
+    homeNotchCellEls.push(cell);
+  });
+}
+
 const ctrlLampEls = {};
 if (ctrlLiveButtons) {
   ctrlLiveButtons.querySelectorAll('[data-lamp]').forEach((el) => {
@@ -1189,18 +1391,35 @@ if (ctrlLiveButtons) {
   });
 }
 
+const homeLampEls = {};
+if (homeLiveButtons) {
+  homeLiveButtons.querySelectorAll('[data-home-lamp]').forEach((el) => {
+    homeLampEls[el.dataset.homeLamp] = el;
+  });
+}
+
 const dengo = new DenGoControllerManager({
   onNotchChange: (idx, _id, meta) => {
     applyControllerNotch(idx, { initialSync: Boolean(meta?.initialSync) });
   },
-  onAction: (actionId, btnKey) => {
-    executeControllerAction(actionId, btnKey);
+  onAction: (actionId) => {
+    executeControllerAction(actionId);
+  },
+  onStartButtonDown: () => {
+    // ホーム画面での「運転開始」は START ボタン専用！
+    if (!isDrivingStarted && !isControllerModalOpen()) {
+      startDrivingSession();
+      return true;
+    }
+    return false;
   },
   onConnectionChange: (info) => {
     if (info.connected && isDrivingStarted) {
       showToast(`コントローラー接続: ${info.id}`, 3200);
     }
-    syncControllerBadges(dengo.getDiagnostics());
+    const diag = dengo.getDiagnostics();
+    syncControllerBadges(diag);
+    syncHomeTestBench(diag);
   },
 });
 
@@ -1268,17 +1487,34 @@ function syncControllerBadges(diag) {
   if (startCtrlBadge) {
     startCtrlBadge.classList.toggle('connected', diag.connected);
     if (diag.connected) {
-      const shortName = diag.id.length > 36 ? `${diag.id.slice(0, 36)}…` : diag.id;
-      startCtrlBadge.textContent = `接続中: ${shortName} ｜ 現在ノッチ: ${notchStr}`;
+      const shortName = diag.id.length > 32 ? `${diag.id.slice(0, 32)}…` : diag.id;
+      startCtrlBadge.textContent = `接続中: ${shortName} ｜ 物理位置: ${notchStr}`;
     } else {
       startCtrlBadge.textContent =
-        '未検出 — USB接続後、A/B/STARTボタンを押すかハンドルを動かすと自動認識します';
+        'マスコン未検出 — USB接続後、ボタンを押すかハンドルを動かすと自動認識';
     }
   }
 
   if (btnOpenCtrlHud) {
     btnOpenCtrlHud.classList.toggle('ctrl-connected', diag.connected);
     btnOpenCtrlHud.textContent = diag.connected ? `マスコン: ${notchStr}` : 'マスコン設定';
+  }
+}
+
+function syncHomeTestBench(diag) {
+  if (isDrivingStarted) return;
+  if (homeLiveNotchBadge) {
+    homeLiveNotchBadge.textContent = diag.confirmedNotchId || '---';
+  }
+  const activeIdx =
+    diag.confirmedNotchIndex !== null ? diag.confirmedNotchIndex : diag.rawNotchIndex;
+  for (let i = 0; i < homeNotchCellEls.length; i++) {
+    homeNotchCellEls[i].classList.toggle('active', diag.connected && i === activeIdx);
+  }
+  for (const key of ['a', 'b', 'c', 'select', 'start']) {
+    if (homeLampEls[key]) {
+      homeLampEls[key].classList.toggle('active', Boolean(diag.connected && diag.buttonsHeld?.[key]));
+    }
   }
 }
 
@@ -1347,7 +1583,8 @@ function syncControllerModalMonitor(diag) {
         ? `${diag.brakeCode} (${diag.brakeCode.toString(2).padStart(4, '0')})`
         : '--';
     const axesStr = (diag.axes || []).map((v) => (v >= 0 ? `+${v.toFixed(2)}` : v.toFixed(2))).join(', ');
-    ctrlRawDebug.textContent = `Pressed: [${(diag.pressedIndices || []).join(', ')}] ｜ Axes: [${axesStr}] ｜ Brake4bit: ${bBin} ｜ Mascon: ${diag.powerPat || '--'} (${diag.dpadSource || '--'})`;
+    const zoneLabel = diag.masconZone === 'HIGH' ? 'P4側' : 'N側';
+    ctrlRawDebug.textContent = `Pressed: [${(diag.pressedIndices || []).join(', ')}] ｜ Axes: [${axesStr}] ｜ Brake4bit: ${bBin} ｜ Mascon: ${diag.powerPat || '--'} (${diag.dpadSource || '--'} / Zone:${zoneLabel})`;
   }
 }
 
@@ -1374,6 +1611,20 @@ btnCloseCtrlModal?.addEventListener('click', closeControllerModal);
 controllerModal?.addEventListener('click', (e) => {
   if (e.target === controllerModal) closeControllerModal();
 });
+
+function handleResetMasconZone() {
+  dengo.resetMasconZoneToNeutral();
+  const diag = dengo.update(performance.now());
+  syncControllerBadges(diag);
+  syncHomeTestBench(diag);
+  syncControllerModalMonitor(diag);
+  if (isDrivingStarted) {
+    showToast('N / P4 ゾーン判定を「N（切）側」へ基準補正しました', 2200);
+  }
+}
+
+btnHomeResetZone?.addEventListener('click', handleResetMasconZone);
+btnCtrlResetZone?.addEventListener('click', handleResetMasconZone);
 
 btnCtrlSyncNow?.addEventListener('click', () => {
   dengo.syncCurrentNotchNow();
@@ -1442,6 +1693,7 @@ function pollControllerInput(nowMs = performance.now()) {
   }
   const diag = dengo.update(nowMs);
   syncControllerBadges(diag);
+  syncHomeTestBench(diag);
   if (isControllerModalOpen()) {
     syncControllerModalMonitor(diag);
   }
@@ -1493,7 +1745,10 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (!isDrivingStarted) {
-    if (e.code === 'Enter' || e.code === 'Space') {
+    if (
+      e.code === 'Enter' &&
+      !(e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON'))
+    ) {
       e.preventDefault();
       startDrivingSession();
     }
@@ -1585,11 +1840,14 @@ window.addEventListener('keydown', (e) => {
     case 'ArrowDown':
     case 'KeyZ': {
       e.preventDefault();
+      isZeroNotchLocked = false;
       const res = physics.pullHandle();
       sound.setEbBuzzerActive(false);
       announcements.onEbEvent({ type: 'reset' });
       if (res.blockedByDoor) {
-        showToast('戸閉保安作動中：Dキーで扉を閉めてから力行してください', 2600);
+        syncNotchHud();
+        broadcastCockpitTelemetry(null, true);
+        showToast('戸開EBロック中：扉が開いている間は非常ブレーキ (EB) で固定されます', 2600);
       } else if (res.changed) {
         syncNotchHud();
         broadcastCockpitTelemetry(null, true);
@@ -1601,10 +1859,15 @@ window.addEventListener('keydown', (e) => {
     case 'KeyQ':
     case 'Period': {
       e.preventDefault();
+      isZeroNotchLocked = false;
       const res = physics.pushHandle();
       sound.setEbBuzzerActive(false);
       announcements.onEbEvent({ type: 'reset' });
-      if (res.changed) {
+      if (res.blockedByDoor) {
+        syncNotchHud();
+        broadcastCockpitTelemetry(null, true);
+        showToast('戸開EBロック中：扉が開いている間は非常ブレーキ (EB) で固定されます', 2600);
+      } else if (res.changed) {
         syncNotchHud();
         broadcastCockpitTelemetry(null, true);
       }
@@ -1613,10 +1876,15 @@ window.addEventListener('keydown', (e) => {
     case 'Space':
     case 'KeyN': {
       e.preventDefault();
+      isZeroNotchLocked = false;
       const res = physics.setNeutral();
       sound.setEbBuzzerActive(false);
       announcements.onEbEvent({ type: 'reset' });
-      if (res.changed) {
+      if (res.blockedByDoor) {
+        syncNotchHud();
+        broadcastCockpitTelemetry(null, true);
+        showToast('戸開EBロック中：扉が開いている間は非常ブレーキ (EB) で固定されます', 2600);
+      } else if (res.changed) {
         syncNotchHud();
         broadcastCockpitTelemetry(null, true);
       }
@@ -1823,6 +2091,46 @@ function stepFrame({ skipRender = false, fixedDt = null } = {}) {
     updateSpectatorCamera(rawDt);
     broadcastCockpitTelemetry(null);
     atmosphere.update(camera.position, frozenElapsed);
+    if (!skipRender) atmosphere.render();
+    return;
+  }
+
+  // ホーム画面表示中：自列車の物理・ノッチは完全停止したまま、背景の3D夕景・対向車・道路交通のみ静かに描画！
+  if (!isDrivingStarted) {
+    const homeD = selectedStartDistance;
+    const homeFrame = route.getFrameAt(homeD);
+    const homeZone = route.getTrackZoneAt(homeD);
+    const nextStop = physics.getNextScheduledStop();
+    const speedLimitObj = route.getSpeedLimitAt(homeD);
+    trackSystem.updateSignals(homeD, nextStop ? nextStop.stopDistance : null);
+    scenery.update(rawDt, elapsed, homeD, () => {}, 0);
+    cabView.update(rawDt, elapsed, {
+      distance: homeD,
+      speedMps: 0,
+      speedKmh: 0,
+      accelerationMps2: 0,
+      bcPressure: 195,
+      mrPressure: 840,
+      motorEffort: 0,
+      atsPatternSpeedKmh: physics.atsPatternSpeedKmh,
+      atsPatternApproach: false,
+      atsBrakeActive: false,
+      ebWarningActive: false,
+      ebBrakeActive: false,
+      snowBrake: physics.snowBrake,
+      isRaining: physics.isRaining,
+      frame: homeFrame,
+      zone: homeZone,
+      notch: NOTCH_STEPS[5],
+      notchIndex: 5,
+      doorsOpen: false,
+      serviceType: physics.serviceType,
+      speedLimit: speedLimitObj.limit,
+      nextStopName: nextStop ? nextStop.nameKanji : '北千住',
+      remainingMeters: nextStop ? nextStop.stopDistance - homeD : 0,
+    });
+    broadcastCockpitTelemetry(null);
+    atmosphere.update(cabView.trainRoot.position, elapsed);
     if (!skipRender) atmosphere.render();
     return;
   }
@@ -2197,6 +2505,7 @@ window.__sim = {
   stepController(nowMs) {
     const diag = dengo.update(nowMs);
     syncControllerBadges(diag);
+    syncHomeTestBench(diag);
     if (isControllerModalOpen()) {
       syncControllerModalMonitor(diag);
     }
@@ -2204,6 +2513,20 @@ window.__sim = {
   },
   getControllerDiagnostics() {
     return dengo.getDiagnostics();
+  },
+  resetMasconZone() {
+    handleResetMasconZone();
+    return dengo.getDiagnostics();
+  },
+  returnToHome() {
+    returnToHomeScreen();
+    if (!isRenderPaused) stepFrame();
+  },
+  isDriving() {
+    return isDrivingStarted;
+  },
+  getDoorsOpen() {
+    return physics.doorsOpen;
   },
   setControllerProfile(profileId) {
     dengo.setProfile(profileId);

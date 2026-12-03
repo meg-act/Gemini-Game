@@ -50,7 +50,7 @@ export const BRAKE_CURVE_MODES = [
 ];
 
 export const BUTTON_ACTIONS = [
-  { id: 'horn_elec', label: '電笛（短警笛）※開始画面では運転開始' },
+  { id: 'horn_elec', label: '電笛（短警笛）' },
   { id: 'horn_air', label: '空笛（タイフォン本警笛）' },
   { id: 'context_door_eb', label: '停車中: ドア開閉 ／ 走行中・警報中: EBリセット' },
   { id: 'doors', label: 'ドア開閉のみ (D)' },
@@ -187,16 +187,17 @@ function decodeHatLeftRight(axisVal) {
 }
 
 export class DenGoControllerManager {
-  constructor({ onNotchChange, onAction, onConnectionChange } = {}) {
+  constructor({ onNotchChange, onAction, onStartButtonDown, onConnectionChange } = {}) {
     this.onNotchChange = onNotchChange || (() => {});
     this.onAction = onAction || (() => {});
+    this.onStartButtonDown = onStartButtonDown || null;
     this.onConnectionChange = onConnectionChange || (() => {});
 
     // ユーザー設定（localStorage 永続化）
     this.profile = 'auto';
     this.brakeCurveMode = 'direct_8';
     this.buttonMap = { ...DEFAULT_BUTTON_MAP };
-    this.calibration = null; // { notchSignatures: [...15], brakeBtnMask, masconBtnMask, axesUsed: [], buttonIndices: {a,b,c,select,start} }
+    this.calibration = null;
 
     this._loadSettings();
 
@@ -212,8 +213,17 @@ export class DenGoControllerManager {
     this._candidateNotchIndex = null;
     this._candidateSinceMs = 0;
     this._deepBrakeSinceMs = 0;
-    this._lastCommittedBrakeStep = 0; // 2ハンドルインターロック用
+    this._lastCommittedBrakeStep = 0;
     this._lastValidPowerStep = 0;
+
+    // JC-PS101USV 等で Left+Right 同時押し(N) と Left単独(P4) が同じ X=-1.0, △=0 になる問題への
+    // 物理ハンドル隣接トポロジー状態機械 ('LOW' = N/B/P1/P2側, 'HIGH' = P3/P4/P5側)
+    this._masconZone = 'LOW';
+    this._lastPosXWasP2 = false;
+    this._p3HoldSinceMs = 0;
+    this._p5HoldSinceMs = 0;
+    this._axisCenterIdleSinceMs = 0;
+    this._calHighZone = false;
 
     // ボタンエッジ＆長押し検出ステート
     this._btnState = {
@@ -257,10 +267,12 @@ export class DenGoControllerManager {
       brakeCode: null,
       powerPat: '',
       dpadSource: '',
+      masconZone: 'LOW',
       buttonsHeld: { a: false, b: false, c: false, select: false, start: false },
     };
 
     this._bindBrowserEvents();
+    this._startHighFreqZoneSampler();
   }
 
   _loadSettings() {
@@ -345,6 +357,137 @@ export class DenGoControllerManager {
     if (this.confirmedNotchIndex !== null && this.confirmedNotchIndex >= 0) {
       const step = NOTCH_STEPS[this.confirmedNotchIndex];
       this.onNotchChange(this.confirmedNotchIndex, step.id, { manualSync: true });
+    }
+  }
+
+  /**
+   * JC-PS101USV 等で N と P4 の同一信号ゾーンを強制的に「N側 (LOW)」へリセットする
+   * （万一コントローラー接続時に物理ハンドルが P4 に置かれていて逆転した場合もワンクリック復帰可能）
+   */
+  resetMasconZoneToNeutral() {
+    this._masconZone = 'LOW';
+    this._lastPosXWasP2 = false;
+    this._p3HoldSinceMs = 0;
+    this._p5HoldSinceMs = 0;
+    this._axisCenterIdleSinceMs = 0;
+    this._calHighZone = false;
+    this.confirmedNotchIndex = null;
+    this._candidateNotchIndex = null;
+  }
+
+  /**
+   * 250Hz (4ms周期) 高速ゾーン監視タイマー：
+   * P5→N へ一気に素早くノッチオフした際も、P2・P1 の2ノッチ分の X=+1.0 帯域通過を絶対に取りこぼさない
+   */
+  _startHighFreqZoneSampler() {
+    if (typeof window === 'undefined') return;
+    this._zoneTimerId = window.setInterval(() => {
+      if (this._mockPad) return; // 自動テスト時は stepController(nowMs) の明示時刻に委ねる
+      const { pad } = this._pickActiveGamepad();
+      if (!pad) return;
+      const variant = this._resolveProfile(pad);
+      if (variant === 'calibrated' || variant === 'zuiki_onehandle') return;
+      const btns = pad.buttons || [];
+      const axes = pad.axes || [];
+      const hasDiscrete16 =
+        btns.length >= 16 &&
+        (isBtnPressed(btns, 12) ||
+          isBtnPressed(btns, 13) ||
+          isBtnPressed(btns, 14) ||
+          isBtnPressed(btns, 15));
+      if (hasDiscrete16) return;
+
+      let tri = 0;
+      let l1 = 0;
+      let r1 = 0;
+      let l2 = 0;
+      let r2 = 0;
+      if (variant === 'ps_standard') {
+        tri = isBtnPressed(btns, 3) ? 1 : 0;
+        l1 = isBtnPressed(btns, 4) ? 1 : 0;
+        r1 = isBtnPressed(btns, 5) ? 1 : 0;
+        l2 = isBtnPressed(btns, 6) ? 1 : 0;
+        r2 = isBtnPressed(btns, 7) ? 1 : 0;
+      } else if (variant === 'jc_ps101_swap') {
+        tri = isBtnPressed(btns, 0) ? 1 : 0;
+        l1 = isBtnPressed(btns, 4) ? 1 : 0;
+        r1 = isBtnPressed(btns, 5) ? 1 : 0;
+        l2 = isBtnPressed(btns, 6) ? 1 : 0;
+        r2 = isBtnPressed(btns, 7) ? 1 : 0;
+      } else {
+        tri = isBtnPressed(btns, 0) ? 1 : 0;
+        l2 = isBtnPressed(btns, 4) ? 1 : 0;
+        r2 = isBtnPressed(btns, 5) ? 1 : 0;
+        l1 = isBtnPressed(btns, 6) ? 1 : 0;
+        r1 = isBtnPressed(btns, 7) ? 1 : 0;
+      }
+      const brakeCode = (r2 << 3) | (r1 << 2) | (l2 << 1) | l1;
+      const rawStep14 = PS_BRAKE_CODE_TO_STEP14[brakeCode] ?? -1;
+      const ax0 = axes.length > 0 ? axes[0] : 0;
+      this._advanceMasconZoneState(rawStep14, ax0, tri, performance.now());
+    }, 4);
+  }
+
+  /**
+   * 物理ハンドルの機械的隣接順序 [EB..B1] ⇔ [N] ⇔ [P1] ⇔ [P2] ⇔ [P3] ⇔ [P4] ⇔ [P5] に基づく
+   * N / P4 ゾーン状態遷移（JC-PS101USV の Left優先 SOCD により N と P4 が共に X=-1.0, △=0 になる仕様を完全解決）
+   */
+  _advanceMasconZoneState(rawStep14, ax0, tri, nowMs) {
+    if (rawStep14 > 0) {
+      // ブレーキ (B1〜EB) に入ったら確実に N側 (LOW)
+      this._masconZone = 'LOW';
+      this._lastPosXWasP2 = false;
+      this._p3HoldSinceMs = 0;
+      this._p5HoldSinceMs = 0;
+      this._axisCenterIdleSinceMs = 0;
+      return;
+    }
+    if (rawStep14 !== 0) return;
+
+    if (ax0 > 0.45) {
+      // P1 (X=+1, △=1) または P2 (X=+1, △=0) を通過 → 確実に N側 (LOW)
+      this._masconZone = 'LOW';
+      this._lastPosXWasP2 = tri === 0;
+      this._p3HoldSinceMs = 0;
+      this._p5HoldSinceMs = 0;
+      this._axisCenterIdleSinceMs = 0;
+    } else if (Math.abs(ax0) <= 0.45 && tri === 1) {
+      // P5 (X=0, △=1): P1↔N 間では絶対に発生しない固有信号 → P4側 (HIGH) 確定
+      this._axisCenterIdleSinceMs = 0;
+      this._p3HoldSinceMs = 0;
+      if (this._p5HoldSinceMs === 0) this._p5HoldSinceMs = nowMs;
+      if (this._masconZone === 'HIGH' || nowMs - this._p5HoldSinceMs >= 10) {
+        this._masconZone = 'HIGH';
+      }
+    } else if (ax0 < -0.45 && tri === 1) {
+      // P3 (X=-1, △=1) または P1→N 移動中の一瞬の接点オーバーラップ (Left=1, Right=1, △=1)
+      this._axisCenterIdleSinceMs = 0;
+      this._p5HoldSinceMs = 0;
+      if (this._lastPosXWasP2) {
+        // 直前に P2 (X=+1, △=0) を経由していれば正規の P2→P3→P4 上昇なので即 HIGH 遷移！
+        this._masconZone = 'HIGH';
+      } else {
+        // P1 (△=1) から直接来た場合は P1→N 接点重なりノイズを弾くため 75ms 静止時のみ HIGH とみなす
+        if (this._p3HoldSinceMs === 0) {
+          this._p3HoldSinceMs = nowMs;
+        } else if (nowMs - this._p3HoldSinceMs >= 75) {
+          this._masconZone = 'HIGH';
+        }
+      }
+    } else if (ax0 < -0.45 && tri === 0) {
+      // JC-PS101USV における N または P4 の信号 (X=-1.0, △=0)
+      this._p3HoldSinceMs = 0;
+      this._p5HoldSinceMs = 0;
+      this._axisCenterIdleSinceMs = 0;
+    } else {
+      // X=0.0, △=0 (JC-PS101USV では接点開放ギャップ / 中立相殺型コンバータでは N)
+      this._p3HoldSinceMs = 0;
+      this._p5HoldSinceMs = 0;
+      if (this._axisCenterIdleSinceMs === 0) {
+        this._axisCenterIdleSinceMs = nowMs;
+      } else if (nowMs - this._axisCenterIdleSinceMs >= 65) {
+        this._masconZone = 'LOW';
+      }
     }
   }
 
@@ -497,6 +640,10 @@ export class DenGoControllerManager {
     //      - Rightのみ: axes[0] > +0.45
     //      - Leftのみ : axes[0] < -0.45
     //      - 中立 (|axes[0]| <= 0.45): △=1 なら P5(0,0,1)、△=0 なら N(1,1,0)
+    // ブレーキ 4bit 算出（ゾーン状態機械でも参照するため先に評価）
+    const brakeCode = (r2 << 3) | (r1 << 2) | (l2 << 1) | l1;
+    const rawStep14 = PS_BRAKE_CODE_TO_STEP14[brakeCode] ?? -1;
+
     let right = 0;
     let left = 0;
     let dpadSource = 'axis0';
@@ -509,7 +656,10 @@ export class DenGoControllerManager {
         isBtnPressed(btns, 15));
 
     if (hasDiscrete16) {
-      if (variant === 'ps_standard' || (isBtnPressed(btns, 12) && isBtnPressed(btns, 13) && !isBtnPressed(btns, 14))) {
+      if (
+        variant === 'ps_standard' ||
+        (isBtnPressed(btns, 12) && isBtnPressed(btns, 13) && !isBtnPressed(btns, 14))
+      ) {
         left = isBtnPressed(btns, 14) ? 1 : 0;
         right = isBtnPressed(btns, 15) ? 1 : 0;
         dpadSource = 'btn16_w3c';
@@ -526,30 +676,53 @@ export class DenGoControllerManager {
       const ax0 = axes.length > 0 ? axes[0] : 0;
       const hat9 = axes.length >= 10 ? decodeHatLeftRight(axes[9]) : null;
 
-      if (Math.abs(ax0) > 0.45) {
-        right = ax0 > 0.45 ? 1 : 0;
-        left = ax0 < -0.45 ? 1 : 0;
+      this._advanceMasconZoneState(rawStep14, ax0, tri, nowMs);
+
+      if (ax0 > 0.45) {
+        // Right単独: P1 (△=1) / P2 (△=0)
+        right = 1;
+        left = 0;
         dpadSource = 'axis0';
+      } else if (ax0 < -0.45) {
+        if (tri === 1) {
+          // P3 (Left=1, Right=0, △=1)
+          right = 0;
+          left = 1;
+        } else if (this._masconZone === 'HIGH') {
+          // P3 または P5 側からの遷移 → P4 (0,1,0)
+          right = 0;
+          left = 1;
+        } else {
+          // ブレーキ または P1/P2 側からの遷移 → JC-PS101USV の Left優先 SOCD による N (1,1,0)！
+          right = 1;
+          left = 1;
+        }
+        dpadSource = `axis0_${this._masconZone.toLowerCase()}`;
       } else if (hat9 && (hat9.left || hat9.right)) {
         left = hat9.left;
         right = hat9.right;
         dpadSource = 'hat9';
       } else {
-        // JC-PS101USV X軸中立 (0.0): N時は Left+Right 同時押しで 0.0 になる / P5時は両方OFFで 0.0 + △=1
+        // |ax0| <= 0.45 (X=0.0)
         if (tri === 1) {
+          // P5 (Left=0, Right=0, △=1)
           right = 0;
           left = 0;
-        } else {
+        } else if (
+          this._axisCenterIdleSinceMs > 0 &&
+          nowMs - this._axisCenterIdleSinceMs >= 65
+        ) {
+          // Left+Right が X=0.0 に相殺されるタイプの変換機で N に静止している場合
           right = 1;
           left = 1;
+        } else {
+          // JC-PS101USV で P2↔P3 移動中に一瞬発生する接点開放ギャップ (0,0,0) → 無効 (-1) として破棄
+          right = 0;
+          left = 0;
         }
-        dpadSource = 'axis0';
+        dpadSource = `axis0_${this._masconZone.toLowerCase()}`;
       }
     }
-
-    // ブレーキ 4bit 算出
-    const brakeCode = (r2 << 3) | (r1 << 2) | (l2 << 1) | l1;
-    const rawStep14 = PS_BRAKE_CODE_TO_STEP14[brakeCode] ?? -1;
 
     // マスコン 3bit 算出
     const powerPat = `${right},${left},${tri}`;
@@ -691,19 +864,18 @@ export class DenGoControllerManager {
         return true;
       };
 
-      const findBestInRange = (startIdx, endIdx, btnList, axisList, tol = 0.28) => {
-        let bestIdx = -1;
-        let bestErr = Infinity;
+      const findMatchesInRange = (startIdx, endIdx, btnList, axisList, tol = 0.28) => {
+        const matches = [];
         for (let idx = startIdx; idx <= endIdx; idx++) {
           const sig = cal.notchSignatures[idx];
           if (!btnsMatch(sig, btnList)) continue;
           const err = axisError(sig, axisList);
-          if (err <= tol && err < bestErr) {
-            bestErr = err;
-            bestIdx = idx;
+          if (err <= tol) {
+            matches.push({ idx, err });
           }
         }
-        return bestIdx;
+        matches.sort((a, b) => a.err - b.err);
+        return matches;
       };
 
       if (hasIndependentBrake) {
@@ -712,14 +884,30 @@ export class DenGoControllerManager {
           btnsMatch(neutralSig, pureBrakeBtns) && axisError(neutralSig, pureBrakeAxes) <= 0.28;
 
         if (isBrakeReleased) {
-          rawNotchIndex = findBestInRange(NEUTRAL_INDEX, 14, masconBtns, masconAxes, 0.28);
+          const matches = findMatchesInRange(NEUTRAL_INDEX, 14, masconBtns, masconAxes, 0.28);
+          if (matches.length === 1) {
+            rawNotchIndex = matches[0].idx;
+            if (rawNotchIndex === 10 || rawNotchIndex === 11) this._calHighZone = false;
+            else if (rawNotchIndex === 12 || rawNotchIndex === 14) this._calHighZone = true;
+          } else if (matches.length > 1) {
+            const bestErr = matches[0].err;
+            const tied = matches.filter((m) => Math.abs(m.err - bestErr) < 0.05).map((m) => m.idx);
+            if (tied.includes(NEUTRAL_INDEX) && tied.includes(13)) {
+              rawNotchIndex = this._calHighZone ? 13 : NEUTRAL_INDEX;
+            } else {
+              rawNotchIndex = matches[0].idx;
+            }
+          }
         } else {
-          rawNotchIndex = findBestInRange(0, NEUTRAL_INDEX - 1, pureBrakeBtns, pureBrakeAxes, 0.28);
+          this._calHighZone = false;
+          const matches = findMatchesInRange(0, NEUTRAL_INDEX - 1, pureBrakeBtns, pureBrakeAxes, 0.28);
+          rawNotchIndex = matches.length > 0 ? matches[0].idx : -1;
         }
       } else {
         const allBtns = Array.from(new Set([...brakeBtns, ...masconBtns]));
         const allAxes = Array.from(new Set([...brakeAxes, ...masconAxes]));
-        rawNotchIndex = findBestInRange(0, 14, allBtns, allAxes, 0.14);
+        const matches = findMatchesInRange(0, 14, allBtns, allAxes, 0.14);
+        rawNotchIndex = matches.length > 0 ? matches[0].idx : -1;
       }
     }
 
@@ -824,6 +1012,7 @@ export class DenGoControllerManager {
       brakeCode: decoded.brakeCode,
       powerPat: decoded.powerPat,
       dpadSource: decoded.dpadSource,
+      masconZone: this._masconZone,
       buttonsHeld: decoded.buttons,
     };
 
@@ -831,11 +1020,11 @@ export class DenGoControllerManager {
   }
 
   /**
-   * 36ms 安定デバウンス（12ボタン X軸中立 N 遷移時のみ P2↔P3 接点通過ギャップ対策で 48ms）
+   * 34ms 安定デバウンス
    */
-  _processNotchDebounce(rawNotchIndex, dpadSource, nowMs) {
+  _processNotchDebounce(rawNotchIndex, _dpadSource, nowMs) {
     if (rawNotchIndex < 0 || rawNotchIndex >= NOTCH_STEPS.length) {
-      // 無効遷移コード (0b1111 等) は候補を破棄し、直前の確定ノッチを堅持
+      // 無効遷移コード (0b1111 / 接点開放ギャップ等) は候補を破棄し、直前の確定ノッチを堅持
       this._candidateNotchIndex = null;
       return;
     }
@@ -851,15 +1040,7 @@ export class DenGoControllerManager {
       return;
     }
 
-    // P2(11)〜P5(14) から N(9) への遷移かつ X軸アナログ合算モード時は 48ms 要求してワイパー開放ギャップを完全遮断
-    const isPowerToNeutralOnAxis =
-      dpadSource === 'axis0' &&
-      rawNotchIndex === NEUTRAL_INDEX &&
-      this.confirmedNotchIndex !== null &&
-      this.confirmedNotchIndex >= NEUTRAL_INDEX + 2;
-
-    const requiredMs = isPowerToNeutralOnAxis ? 48 : 34;
-    if (nowMs - this._candidateSinceMs >= requiredMs) {
+    if (nowMs - this._candidateSinceMs >= 34) {
       const isInitialSync = this.confirmedNotchIndex === null;
       this.confirmedNotchIndex = rawNotchIndex;
       this._candidateNotchIndex = null;
@@ -888,8 +1069,13 @@ export class DenGoControllerManager {
         if (raw) {
           st.pressedAtMs = nowMs;
           st.longFired = false;
-          // view_toggle 割り当て時は短押し確定または長押し(ザ・ワールド)を判定するため離した瞬間に短押し発火、
-          // それ以外の即応アクション（警笛・ドア・EBリセット等）は押した瞬間にゼロ遅延発火！
+          // ホーム画面での START ボタン押下時は即座に「運転開始」を発火し、離した時の視点切替を抑制
+          if (key === 'start' && typeof this.onStartButtonDown === 'function') {
+            if (this.onStartButtonDown() === true) {
+              st.longFired = true;
+              continue;
+            }
+          }
           if (assignedAction !== 'view_toggle' && assignedAction !== 'none') {
             this.onAction(assignedAction, key);
           }

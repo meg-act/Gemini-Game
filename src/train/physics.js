@@ -180,14 +180,15 @@ export class TrainPhysics {
 
   /**
    * マスコンを手前に引く（制動解除 → 力行側へ +1段）
+   * ※戸開中は絶対EBロック（notchIndex = 0 固定）
    */
   pullHandle() {
     this.notifyDriverActivity();
+    if (this.doorsOpen) {
+      this.notchIndex = 0;
+      return { changed: false, blockedByDoor: true };
+    }
     if (this.notchIndex < NOTCH_STEPS.length - 1) {
-      // 戸開中は N より上（P1〜P5）へ入らない戸閉保安インターロック
-      if (this.doorsOpen && this.notchIndex >= NEUTRAL_INDEX) {
-        return { changed: false, blockedByDoor: true };
-      }
       this.notchIndex++;
       return { changed: true, notch: this.currentNotch };
     }
@@ -196,9 +197,14 @@ export class TrainPhysics {
 
   /**
    * マスコンを奥へ押す（力行解除 → 制動側へ -1段）
+   * ※戸開中は絶対EBロック（notchIndex = 0 固定）
    */
   pushHandle() {
     this.notifyDriverActivity();
+    if (this.doorsOpen) {
+      this.notchIndex = 0;
+      return { changed: false, blockedByDoor: true };
+    }
     if (this.notchIndex > 0) {
       this.notchIndex--;
       return { changed: true, notch: this.currentNotch };
@@ -208,6 +214,10 @@ export class TrainPhysics {
 
   setNeutral() {
     this.notifyDriverActivity();
+    if (this.doorsOpen) {
+      this.notchIndex = 0;
+      return { changed: false, blockedByDoor: true };
+    }
     if (this.notchIndex !== NEUTRAL_INDEX) {
       this.notchIndex = NEUTRAL_INDEX;
       return { changed: true, notch: this.currentNotch };
@@ -226,13 +236,19 @@ export class TrainPhysics {
 
   /**
    * 駅ホーム停車中のドア開閉トグル
+   * 扉を開けた瞬間、直前ノッチを記憶した上で強制的に非常ブレーキ (EB: index 0) にロックする
    */
   toggleDoors() {
     this.notifyDriverActivity();
     if (this.speedKmh > 0.4) return { toggled: false, reason: 'moving' };
     this.doorsOpen = !this.doorsOpen;
-    if (this.doorsOpen && this.notchIndex > NEUTRAL_INDEX) {
-      this.notchIndex = NEUTRAL_INDEX;
+    if (this.doorsOpen) {
+      this._preDoorNotchIndex = Math.min(this.notchIndex, 5); // B4〜EB の範囲で記憶
+      this.notchIndex = 0; // 戸開中は絶対EBロック！
+    } else if (this.notchIndex === 0 && Number.isInteger(this._preDoorNotchIndex)) {
+      // 戸閉完了時：キーボード運転でも発車準備しやすいよう開扉前の制動段（またはB4）へ復帰可能にするが、
+      // 物理コントローラー接続時は呼び出し側で物理ハンドルの実位置（またはゼロノッチロック）へ同期させる
+      this.notchIndex = this._preDoorNotchIndex;
     }
     return { toggled: true, doorsOpen: this.doorsOpen };
   }
@@ -270,6 +286,11 @@ export class TrainPhysics {
   update(dt, callbacks = {}) {
     const safeDt = Math.min(dt, 0.05);
     const frame = this.route.getFrameAt(this.distance);
+
+    // 戸開中は如何なる経路で notchIndex が書き換えられても絶対EB (index 0) に強制ロック
+    if (this.doorsOpen) {
+      this.notchIndex = 0;
+    }
 
     // 0A. EB装置（緊急列車防護装置）：走行中60秒無操作で警報ブザー → さらに5秒放置で非常ブレーキ自動投入！
     if (this.speedKmh > 1.0 && !this.doorsOpen) {
