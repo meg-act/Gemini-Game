@@ -33,11 +33,41 @@ const btnRestoreHud = document.getElementById('btn-restore-hud');
 const statusToast = document.getElementById('status-toast');
 const commsCaption = document.getElementById('comms-caption');
 
+const dengoTransition = document.getElementById('dengo-transition');
+const dengoWipeTitle = document.getElementById('dengo-wipe-title');
+const dengoWipeSub = document.getElementById('dengo-wipe-sub');
 const homeJjBadge = document.getElementById('home-jj-badge');
 const homeTrainDesignation = document.getElementById('home-train-designation');
-const homeTabs = document.getElementById('home-tabs');
 const homeCamSelect = document.getElementById('home-cam-select');
-const btnHomeZen = document.getElementById('btn-home-zen');
+const btnTitleStart = document.getElementById('btn-title-start');
+const btnTitleQuickFree = document.getElementById('btn-title-quick-free');
+const btnTitleQuickCtrl = document.getElementById('btn-title-quick-ctrl');
+const btnDengoBack = document.getElementById('btn-dengo-back');
+const dengoPageKicker = document.getElementById('dengo-page-kicker');
+const dengoPageHeading = document.getElementById('dengo-page-heading');
+const dengoStepNav = document.getElementById('dengo-step-nav');
+const menuPreviewKicker = document.getElementById('menu-preview-kicker');
+const menuPreviewTitle = document.getElementById('menu-preview-title');
+const menuPreviewDesc = document.getElementById('menu-preview-desc');
+const menuCurrentSummary = document.getElementById('menu-current-summary');
+const btnMenuSidecar = document.getElementById('btn-menu-sidecar');
+const freerunLedNo = document.getElementById('freerun-led-no');
+const freerunLedType = document.getElementById('freerun-led-type');
+const freerunLedDest = document.getElementById('freerun-led-dest');
+const freerunLedEn = document.getElementById('freerun-led-en');
+const freerunSpecSection = document.getElementById('freerun-spec-section');
+const freerunSpecEnv = document.getElementById('freerun-spec-env');
+const freerunMasconSafety = document.getElementById('freerun-mascon-safety');
+const missionListEl = document.getElementById('mission-list');
+const missionDetailCode = document.getElementById('mission-detail-code');
+const missionDetailTitle = document.getElementById('mission-detail-title');
+const missionDetailTags = document.getElementById('mission-detail-tags');
+const missionDetailDesc = document.getElementById('mission-detail-desc');
+const missionDetailLimits = document.getElementById('mission-detail-limits');
+const btnStartMission = document.getElementById('btn-start-mission');
+const btnEditMissionFreerun = document.getElementById('btn-edit-mission-freerun');
+const btnCtrlToFreerun = document.getElementById('btn-ctrl-to-freerun');
+
 const startCtrlBadge = document.getElementById('start-ctrl-badge');
 const btnOpenCtrlStart = document.getElementById('btn-open-ctrl-start');
 const btnOpenCtrlHud = document.getElementById('btn-open-ctrl-hud');
@@ -56,6 +86,7 @@ const btnDockMascon = document.getElementById('btn-dock-mascon');
 const homeDockNotch = document.getElementById('home-dock-notch');
 const homeDockSummary = document.getElementById('home-dock-summary');
 const btnPreviewHorn = document.getElementById('btn-preview-horn');
+const btnPreviewElecHorn = document.getElementById('btn-preview-elec-horn');
 const btnPreviewBuzzer = document.getElementById('btn-preview-buzzer');
 const btnPreviewAts = document.getElementById('btn-preview-ats');
 const btnReturnHome = document.getElementById('btn-return-home');
@@ -307,57 +338,318 @@ window.addEventListener('drop', (e) => {
   }
 });
 
-// --- ホーム画面：タブ・車両鑑賞モード・3Dショーケースカメラ状態 ---
-let activeHomeTab = 'route';
+// --- 独立コンソールメニュー（『電車でGO!!』スタイル 6ページ遷移・URLハッシュ履歴対応） ---
+const DENGO_PAGES = {
+  title: { kicker: 'TITLE SCREEN', heading: 'タイトル画面' },
+  menu: { kicker: 'MODE SELECT', heading: 'モードセレクト' },
+  freerun: { kicker: 'FREE RUN · DISPATCH', heading: 'フリー走行・乗務条件設定' },
+  missions: { kicker: 'SCENARIO SELECT', heading: 'シチュエーション乗務（全5行路）' },
+  controller: { kicker: 'MASCON STUDIO', heading: 'マスコン・コントローラー点検' },
+  garage: { kicker: 'GARAGE & AUDIO', heading: 'E531系車両図鑑・実録音源・操作案内' },
+};
+
+const MODE_PREVIEW_INFO = {
+  freerun: {
+    kicker: 'MODE 01 · FREE RUN',
+    title: 'フリー走行（乗務条件設定）',
+    desc: '列車種別（快速 1685H／特別快速 3187M）、発車駅（日暮里・三河島・南千住）、夕景プリセット、晴雨粘着条件を自由に組み合わせて運転席へ出発します。',
+  },
+  missions: {
+    kicker: 'MODE 02 · SCENARIO SELECT',
+    title: 'シチュエーション乗務（全5行路）',
+    desc: '「特別快速 3187M ノンストップ直行」や「雨夜の湿潤レール粘着乗務」など、常磐線の多彩な実車乗務シチュエーションから選んですぐに出発できます（減点・制限時間なし）。',
+  },
+  controller: {
+    kicker: 'MODE 03 · MASCON CHECK',
+    title: 'マスコン・コントローラー点検',
+    desc: 'ELECOM JC-PS101USV 経由の『電車でGO!』専用コントローラー全15段リアルタイム確認、N/P4同一信号の基準補正、ボタン割当・実機学習を行う専用ルームです。',
+  },
+  garage: {
+    kicker: 'MODE 04 · GARAGE & AUDIO',
+    title: 'E531系車両図鑑・実録音源・操作案内',
+    desc: '勝田車両センター E531系0番台（K401編成・10両）の号車別編成図と車両諸元、お手持ちの実録サンプリング音源の読込・試聴、操作一覧を確認できます。',
+  },
+  sidecar: {
+    kicker: 'MODE 05 · SIDECAR TIMS',
+    title: '別窓LCD計器モニタ起動 (SideCar)',
+    desc: 'iPad (SideCar) やサブディスプレイ向けに、E531系グラスコックピット速度計・TIMSモニタを別ウィンドウで開き、メイン画面の前面展望と完全同期させます。',
+  },
+};
+
+const MISSION_PRESETS = {
+  m01: {
+    id: 'm01',
+    code: 'DUTY 01 · 1685H RAPID',
+    title: '夕暮れの初乗務・日暮里全区間',
+    service: 'rapid',
+    stationId: 'nippori',
+    startDist: 0,
+    timePreset: 'golden_hour',
+    weather: 'clear',
+    tags: ['全4駅停車', 'R300急曲線', 'ドライレール'],
+    desc: '16:35の黄金色に染まる日暮里駅4番線から出発し、三河島・南千住に停車して終着・北千住1番線を目指す基本行路です。R300大カーブ(60 km/h)から高架直線(95 km/h)、隅田川橋梁(85 km/h)まで常磐線快速の全要素を体験できます。',
+    limits: ['日暮里分岐 55', '▸', '大カーブ 60', '▸', '高架直線 95', '▸', '隅田川橋梁 85', '▸', '北千住進入 45 km/h'],
+  },
+  m02: {
+    id: 'm02',
+    code: 'DUTY 02 · 1685H RAPID',
+    title: '茜色の高架快走 95 km/h・三河島発',
+    service: 'rapid',
+    stationId: 'mikawashima',
+    startDist: 1200,
+    timePreset: 'magic_hour',
+    weather: 'clear',
+    tags: ['最高 95 km/h', 'ロングレール直線', '隅田川貨物駅並走'],
+    desc: '三河島駅1番線から出発し、75 km/h制限を抜けて区間最高95 km/hのロングレール高架直線へ加速する快走行路です。左手奥に広がる隅田川貨物駅とガスタンク群を望みながら南千住・北千住へ乗務します。',
+    limits: ['三河島発 75', '▸', '高架直線 95', '▸', '南千住停車', '▸', '隅田川橋梁 85', '▸', '北千住進入 45 km/h'],
+  },
+  m03: {
+    id: 'm03',
+    code: 'DUTY 03 · 1685H RAPID',
+    title: '隅田川橋梁と北千住終端照査・南千住発',
+    service: 'rapid',
+    stationId: 'minamisenju',
+    startDist: 3400,
+    timePreset: 'magic_hour',
+    weather: 'clear',
+    tags: ['短区間 1.8 km', '鋼ワーレントラス鉄橋', 'ATS-P終端照査'],
+    desc: '南千住1番線から終着・北千住1番線までの1.8 kmに集中できる短距離行路です。隅田川橋梁のトラス共鳴音を楽しんだ後、千住関屋カーブ(75 km/h)から北千住進入分岐(45 km/h・終端防護照査)へ段階的に減速します。',
+    limits: ['南千住発 95', '▸', '隅田川橋梁 85', '▸', '千住関屋 75', '▸', '北千住分岐 45', '▸', '終端防護照査'],
+  },
+  m04: {
+    id: 'm04',
+    code: 'DUTY 04 · 3187M SPECIAL RAPID',
+    title: '特別快速 3187M ノンストップ直行',
+    service: 'special_rapid',
+    stationId: 'nippori',
+    startDist: 0,
+    timePreset: 'magic_hour',
+    weather: 'clear',
+    tags: ['三河島・南千住 通過', '最高 95 km/h 維持', '特別快速 3187M'],
+    desc: '土浦行「特別快速 3187M」として日暮里4番線を発車後、三河島・南千住の両駅を高速通過して北千住1番線へ直行する花形行路です。駅通過時の速度制限遵守と北千住進入時のATS-P減速パターンに注意してください。',
+    limits: ['日暮里 55', '▸', '大カーブ 60', '▸', '三河島通過 75', '▸', '南千住通過 95', '▸', '北千住進入 45 km/h'],
+  },
+  m05: {
+    id: 'm05',
+    code: 'DUTY 05 · RAIN & TWILIGHT',
+    title: '雨夜の湿潤レール粘着乗務・全区間',
+    service: 'rapid',
+    stationId: 'nippori',
+    startDist: 0,
+    timePreset: 'twilight',
+    weather: 'rain',
+    tags: ['雨天・湿潤粘着', 'フロントワイパー', '耐雪ブレーキ'],
+    desc: '群青の薄暮と本降りの雨が重なる日暮里〜北千住全区間乗務です。レール湿潤により空転・滑走が発生しやすいため、耐雪ブレーキと早めの初期制動・段階緩めを活用して定位置停止を目指してください。',
+    limits: ['湿潤粘着低下', '▸', 'ワイパー稼働', '▸', '耐雪制動 ON推奨', '▸', '早めの段階制動'],
+  },
+};
+
+let currentHomePage = 'title';
+let lastPreDrivePage = 'freerun';
+let selectedMenuModeKey = 'freerun';
+let selectedMissionId = 'm01';
 let homeCamMode = 'hero';
 let isHomeZenMode = false;
 let homeZenBlend = 0;
 let homeLookYaw = 0;
 let homeLookPitch = 0;
+let needsHomeSceneWarmFrame = true;
+let wipeTimerA = null;
+let wipeTimerB = null;
 
-function setHomeTab(tabId) {
-  activeHomeTab = tabId || 'route';
-  if (homeTabs) {
-    homeTabs.querySelectorAll('[data-home-tab]').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.homeTab === activeHomeTab);
+function triggerDenGoWipe(titleText, subText) {
+  if (!dengoTransition || isRenderPaused) return;
+  if (dengoWipeTitle && titleText) dengoWipeTitle.textContent = titleText;
+  if (dengoWipeSub && subText) dengoWipeSub.textContent = subText;
+  if (wipeTimerA) clearTimeout(wipeTimerA);
+  if (wipeTimerB) clearTimeout(wipeTimerB);
+
+  dengoTransition.classList.remove('closing');
+  dengoTransition.classList.add('active');
+  wipeTimerA = setTimeout(() => {
+    dengoTransition.classList.add('closing');
+  }, 300);
+  wipeTimerB = setTimeout(() => {
+    dengoTransition.classList.remove('active', 'closing');
+  }, 640);
+}
+
+function setHomePage(pageId, { pushHistory = true } = {}) {
+  const validPage = DENGO_PAGES[pageId] ? pageId : 'menu';
+  currentHomePage = validPage;
+  if (validPage === 'freerun' || validPage === 'missions') {
+    lastPreDrivePage = validPage;
+  }
+  if (validPage === 'title') {
+    needsHomeSceneWarmFrame = true;
+  }
+
+  startOverlay.dataset.currentPage = validPage;
+  document.querySelectorAll('#start-overlay [data-dengo-page]').forEach((el) => {
+    el.classList.toggle('hidden', el.dataset.dengoPage !== validPage);
+  });
+
+  const meta = DENGO_PAGES[validPage];
+  if (dengoPageKicker) dengoPageKicker.textContent = meta.kicker;
+  if (dengoPageHeading) dengoPageHeading.textContent = meta.heading;
+
+  if (dengoStepNav) {
+    dengoStepNav.querySelectorAll('[data-nav-page]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.navPage === validPage);
     });
   }
-  document.querySelectorAll('#home-drawer [data-home-pane]').forEach((pane) => {
-    pane.classList.toggle('hidden', pane.dataset.homePane !== activeHomeTab);
-  });
-}
 
-function setHomeZenMode(active) {
-  isHomeZenMode = Boolean(active);
-  startOverlay.classList.toggle('zen-mode', isHomeZenMode);
-  if (btnHomeZen) {
-    btnHomeZen.classList.toggle('active', isHomeZenMode);
-    btnHomeZen.textContent = isHomeZenMode ? 'メニュー表示' : '車両鑑賞';
+  if (pushHistory && typeof window.history?.replaceState === 'function') {
+    const targetHash = `#${validPage}`;
+    if (window.location.hash !== targetHash) {
+      window.history.pushState({ dengoPage: validPage }, '', targetHash);
+    }
   }
 }
 
-if (homeTabs) {
-  homeTabs.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-home-tab]');
-    if (!btn) return;
-    if (isHomeZenMode) setHomeZenMode(false);
-    setHomeTab(btn.dataset.homeTab);
+function setMenuModeHighlight(modeKey) {
+  if (!MODE_PREVIEW_INFO[modeKey]) return;
+  selectedMenuModeKey = modeKey;
+  document.querySelectorAll('.dengo-mode-card').forEach((card) => {
+    card.classList.toggle('selected', card.dataset.modePreview === modeKey);
   });
+  const info = MODE_PREVIEW_INFO[modeKey];
+  if (menuPreviewKicker) menuPreviewKicker.textContent = info.kicker;
+  if (menuPreviewTitle) menuPreviewTitle.textContent = info.title;
+  if (menuPreviewDesc) menuPreviewDesc.textContent = info.desc;
 }
 
-if (btnDockMascon) {
-  btnDockMascon.addEventListener('click', () => {
-    if (isHomeZenMode) setHomeZenMode(false);
-    setHomeTab('controller');
+function applyServiceSelection(svc) {
+  physics.setServiceType(svc);
+  document.querySelectorAll('#service-select [data-service]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.service === svc);
   });
+  hudLineBadge.textContent = svc === 'special_rapid' ? 'JJ 特快' : 'JJ 快速';
+  hudLineBadge.classList.toggle('special', svc === 'special_rapid');
+
+  if (svc === 'special_rapid' && selectedStartDistance > 0) {
+    selectedStartDistance = 0;
+    selectedStartStationId = 'nippori';
+    if (!isDrivingStarted) physics.reset(0);
+  }
+  needsHomeSceneWarmFrame = true;
 }
 
-if (btnHomeZen) {
-  btnHomeZen.addEventListener('click', () => {
-    setHomeZenMode(!isHomeZenMode);
-    btnHomeZen.blur();
+function applyMissionPreset(missionId) {
+  const m = MISSION_PRESETS[missionId] || MISSION_PRESETS.m01;
+  selectedMissionId = m.id;
+
+  document.querySelectorAll('#mission-list [data-mission-id]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.missionId === m.id);
   });
+
+  if (missionDetailCode) missionDetailCode.textContent = m.code;
+  if (missionDetailTitle) missionDetailTitle.textContent = m.title;
+  if (missionDetailDesc) missionDetailDesc.textContent = m.desc;
+  if (missionDetailTags) {
+    missionDetailTags.innerHTML = m.tags.map((t) => `<span>${t}</span>`).join('');
+  }
+  if (missionDetailLimits) {
+    missionDetailLimits.innerHTML = m.limits.map((s) => `<span>${s}</span>`).join('');
+  }
+
+  selectedStartDistance = m.startDist;
+  selectedStartStationId = m.stationId;
+  applyServiceSelection(m.service);
+  atmosphere.applyPreset(m.timePreset);
+  hudAtmosphereSelect.value = m.timePreset;
+  applyWeatherMode(m.weather, { silentToast: true });
+  if (!isDrivingStarted) {
+    physics.reset(selectedStartDistance);
+    announcements.reset(selectedStartDistance);
+  }
+  needsHomeSceneWarmFrame = true;
+  syncHomeRouteDiagram();
 }
+
+// タイトル画面・ヘッダー・モードカードイベント配線
+btnTitleStart?.addEventListener('click', () => {
+  sound.init();
+  setHomePage('menu');
+});
+btnTitleQuickFree?.addEventListener('click', () => {
+  sound.init();
+  setHomePage('freerun');
+});
+btnTitleQuickCtrl?.addEventListener('click', () => {
+  sound.init();
+  setHomePage('controller');
+});
+
+btnDengoBack?.addEventListener('click', () => {
+  if (currentHomePage === 'menu') {
+    setHomePage('title');
+  } else {
+    setHomePage('menu');
+  }
+});
+
+dengoStepNav?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-nav-page]');
+  if (!btn) return;
+  setHomePage(btn.dataset.navPage);
+});
+
+document.querySelectorAll('.dengo-mode-card').forEach((card) => {
+  card.addEventListener('pointerenter', () => {
+    if (card.dataset.modePreview) setMenuModeHighlight(card.dataset.modePreview);
+  });
+  card.addEventListener('focus', () => {
+    if (card.dataset.modePreview) setMenuModeHighlight(card.dataset.modePreview);
+  });
+  card.addEventListener('click', () => {
+    sound.init();
+    if (card.dataset.gotoPage) {
+      setHomePage(card.dataset.gotoPage);
+    }
+  });
+});
+
+btnMenuSidecar?.addEventListener('click', () => {
+  openInstrumentPanel();
+});
+
+btnDockMascon?.addEventListener('click', () => {
+  setHomePage('controller');
+});
+
+btnCtrlToFreerun?.addEventListener('click', () => {
+  setHomePage('freerun');
+});
+
+missionListEl?.addEventListener('click', (e) => {
+  const item = e.target.closest('[data-mission-id]');
+  if (!item) return;
+  applyMissionPreset(item.dataset.missionId);
+});
+
+btnStartMission?.addEventListener('click', () => {
+  applyMissionPreset(selectedMissionId);
+  startDrivingSession();
+});
+
+btnEditMissionFreerun?.addEventListener('click', () => {
+  applyMissionPreset(selectedMissionId);
+  setHomePage('freerun');
+});
+
+window.addEventListener('popstate', () => {
+  const h = (window.location.hash || '').replace(/^#/, '');
+  if (h === 'drive') {
+    if (!isDrivingStarted) startDrivingSession({ fromPopState: true });
+  } else if (DENGO_PAGES[h]) {
+    if (isDrivingStarted) {
+      returnToHomeScreen({ targetPage: h, fromPopState: true });
+    } else {
+      setHomePage(h, { pushHistory: false });
+    }
+  }
+});
 
 if (homeCamSelect) {
   homeCamSelect.addEventListener('change', (e) => {
@@ -365,6 +657,7 @@ if (homeCamSelect) {
     homeLookYaw = 0;
     homeLookPitch = 0;
     cabView.resetLookOffset();
+    needsHomeSceneWarmFrame = true;
     syncHomeSummary();
     e.target.blur();
   });
@@ -400,8 +693,10 @@ const HOME_TIME_SHORT = {
 function syncHomeSummary() {
   const isSpecial = physics.serviceType === 'special_rapid';
   const stMeta = HOME_STATION_META[selectedStartStationId] || HOME_STATION_META.nippori;
-  const weatherLabel = atmosphere.weatherMode === 'rain' ? '雨天・湿潤レール' : '晴天';
+  const weatherLabel = atmosphere.weatherMode === 'rain' ? '雨天・湿潤レール' : '晴天（ドライ）';
   const timeLabel = HOME_TIME_SHORT[atmosphere.currentPreset?.id] || '茜色マジックアワー';
+  const svcTitle = isSpecial ? '3187M 特別快速' : '1685H 快速';
+  const summaryLine = `${svcTitle} ｜ ${stMeta.name} ${stMeta.track}発 (${stMeta.km}) ▸ 北千住 ｜ ${weatherLabel} · ${timeLabel}`;
 
   if (homeJjBadge) {
     homeJjBadge.classList.toggle('special', isSpecial);
@@ -412,23 +707,45 @@ function syncHomeSummary() {
       : '1685H 常磐線（快速）取手行 · E531系0番台 K401編成 (10両)';
   }
   if (homeDockSummary) {
-    const svcTitle = isSpecial ? '3187M 特別快速' : '1685H 快速';
-    homeDockSummary.textContent = `${svcTitle} ｜ ${stMeta.name} ${stMeta.track}発 (${stMeta.km}) ▸ 北千住 ｜ ${weatherLabel} · ${timeLabel}`;
+    homeDockSummary.textContent = summaryLine;
   }
+  if (menuCurrentSummary) {
+    menuCurrentSummary.textContent = summaryLine;
+  }
+
+  // フリー走行 右側LED行先表示器＆指示書スペック更新
+  if (freerunLedNo) freerunLedNo.textContent = isSpecial ? '3187M' : '1685H';
+  if (freerunLedType) {
+    freerunLedType.textContent = isSpecial ? '特別快速' : '快 速';
+    freerunLedType.className = `led-type ${isSpecial ? 'special' : 'rapid'}`;
+  }
+  if (freerunLedDest) freerunLedDest.textContent = isSpecial ? '土 浦' : '取 手';
+  if (freerunLedEn) {
+    freerunLedEn.textContent = isSpecial
+      ? 'SPECIAL RAPID · FOR TSUCHIURA'
+      : 'JOBAN LINE · FOR TORIDE';
+  }
+  if (freerunSpecSection) {
+    freerunSpecSection.textContent = `${stMeta.name} ${stMeta.track} (${stMeta.km}) ▸ 北千住 1番線 (5.2 km)`;
+  }
+  if (freerunSpecEnv) {
+    freerunSpecEnv.textContent = `${weatherLabel} · ${timeLabel}`;
+  }
+
   if (homeSceneCaptionText) {
     if (homeCamMode === 'greencar') {
-      homeSceneCaptionText.textContent = `LIVE 3D · ${stMeta.code} ${stMeta.name}駅 · 4・5号車 サロE531形 2階建てグリーン車`;
+      homeSceneCaptionText.textContent = `ATTRACT 3D · ${stMeta.code} ${stMeta.name}駅 · 4・5号車 サロE531形 2階建てグリーン車`;
     } else if (homeCamMode === 'corridor') {
       homeSceneCaptionText.textContent =
-        'LIVE 3D · 日暮里 14線並走鉄道コリドー（東北新幹線・山手・京浜東北・宇都宮・常磐・京成）';
+        'ATTRACT 3D · 日暮里 14線並走鉄道コリドー（東北新幹線・山手・京浜東北・宇都宮・常磐・京成）';
     } else if (homeCamMode === 'sumida') {
       homeSceneCaptionText.textContent =
-        'LIVE 3D · 隅田川橋梁（鋼下路ワーレントラス・水面夕景反射 · 4.0 km地点）';
+        'ATTRACT 3D · 隅田川橋梁（鋼下路ワーレントラス・水面夕景反射 · 4.0 km地点）';
     } else if (homeCamMode === 'cab_preview') {
       homeSceneCaptionText.textContent =
-        'LIVE 3D · クハE531 運転台インテリア（ドラッグで360°見回し可能）';
+        'ATTRACT 3D · クハE531 運転台インテリア（ドラッグで360°見回し可能）';
     } else {
-      homeSceneCaptionText.textContent = `LIVE 3D · ${stMeta.code} ${stMeta.name}駅 ${stMeta.track} · E531系0番台 K401編成（ドラッグで視点微調整）`;
+      homeSceneCaptionText.textContent = `ATTRACT 3D · ${stMeta.code} ${stMeta.name}駅 ${stMeta.track} · E531系0番台 K401編成`;
     }
   }
 }
@@ -494,21 +811,7 @@ function syncHomeRouteDiagram() {
 document.getElementById('service-select').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-service]');
   if (!btn) return;
-  document
-    .querySelectorAll('#service-select [data-service]')
-    .forEach((b) => b.classList.remove('active'));
-  btn.classList.add('active');
-
-  const svc = btn.dataset.service;
-  physics.setServiceType(svc);
-  hudLineBadge.textContent = svc === 'special_rapid' ? 'JJ 特快' : 'JJ 快速';
-  hudLineBadge.classList.toggle('special', svc === 'special_rapid');
-
-  if (svc === 'special_rapid' && selectedStartDistance > 0) {
-    selectedStartDistance = 0;
-    selectedStartStationId = 'nippori';
-    if (!isDrivingStarted) physics.reset(0);
-  }
+  applyServiceSelection(btn.dataset.service);
   syncHomeRouteDiagram();
 });
 
@@ -520,6 +823,7 @@ if (startStationSelect) {
     selectedStartStationId = btn.dataset.stId || 'nippori';
     homeLookYaw = 0;
     homeLookPitch = 0;
+    needsHomeSceneWarmFrame = true;
     if (homeCamMode === 'corridor' || homeCamMode === 'sumida') {
       homeCamMode = 'hero';
       if (homeCamSelect) homeCamSelect.value = 'hero';
@@ -530,6 +834,16 @@ if (startStationSelect) {
     }
     syncHomeRouteDiagram();
   });
+}
+
+// URLハッシュに有効なページ指定があれば復元、なければタイトル画面を表示
+{
+  const initialHash = (window.location.hash || '').replace(/^#/, '');
+  if (DENGO_PAGES[initialHash]) {
+    setHomePage(initialHash, { pushHistory: false });
+  } else {
+    setHomePage('title', { pushHistory: false });
+  }
 }
 syncHomeRouteDiagram();
 
@@ -542,6 +856,7 @@ document.getElementById('time-select').addEventListener('click', (e) => {
   const preset = btn.dataset.preset;
   atmosphere.applyPreset(preset);
   hudAtmosphereSelect.value = preset;
+  needsHomeSceneWarmFrame = true;
   syncHomeSummary();
 });
 
@@ -551,6 +866,7 @@ if (weatherSelectEl) {
     const btn = e.target.closest('[data-weather]');
     if (!btn) return;
     applyWeatherMode(btn.dataset.weather, { silentToast: true });
+    needsHomeSceneWarmFrame = true;
     syncHomeSummary();
   });
 }
@@ -558,6 +874,10 @@ if (weatherSelectEl) {
 btnPreviewHorn?.addEventListener('click', () => {
   sound.init();
   sound.playHorn('air');
+});
+btnPreviewElecHorn?.addEventListener('click', () => {
+  sound.init();
+  sound.playHorn('elec');
 });
 btnPreviewBuzzer?.addEventListener('click', () => {
   sound.init();
@@ -568,10 +888,51 @@ btnPreviewAts?.addEventListener('click', () => {
   sound.playAtsChimePair();
 });
 
-function startDrivingSession() {
+function handleHomePrimaryConfirm() {
+  sound.init();
+  if (currentHomePage === 'title') {
+    setHomePage('menu');
+    return true;
+  }
+  if (currentHomePage === 'menu') {
+    if (selectedMenuModeKey === 'sidecar') {
+      openInstrumentPanel();
+    } else if (DENGO_PAGES[selectedMenuModeKey]) {
+      setHomePage(selectedMenuModeKey);
+    } else {
+      setHomePage('freerun');
+    }
+    return true;
+  }
+  if (currentHomePage === 'missions') {
+    applyMissionPreset(selectedMissionId);
+    startDrivingSession();
+    return true;
+  }
+  if (currentHomePage === 'controller') {
+    // マスコン点検ページでは START ボタンの点灯試験ができるよう画面遷移させない！
+    return true;
+  }
+  if (currentHomePage === 'garage') {
+    setHomePage('freerun');
+    return true;
+  }
+  startDrivingSession();
+  return true;
+}
+
+function startDrivingSession({ fromPopState = false } = {}) {
   if (isDrivingStarted) return;
   isDrivingStarted = true;
   sound.init();
+
+  const stMeta = HOME_STATION_META[selectedStartStationId] || HOME_STATION_META.nippori;
+  const svcText = physics.serviceType === 'special_rapid' ? '3187M 特別快速 土浦行' : '1685H 常磐線（快速）取手行';
+  triggerDenGoWipe(`出発進行 — ${stMeta.name}駅 ${stMeta.track}`, `${svcText} · E531系0番台 K401編成`);
+
+  if (!fromPopState && typeof window.history?.pushState === 'function') {
+    window.history.pushState({ dengoPage: 'drive' }, '', '#drive');
+  }
 
   // ホーム画面の3D外観ショーケースカメラから一人称運転席マウントへ確実に復帰
   cabView.eyeHolder.add(camera);
@@ -625,7 +986,7 @@ function startDrivingSession() {
   }
 }
 
-function returnToHomeScreen() {
+function returnToHomeScreen({ targetPage = null, fromPopState = false } = {}) {
   if (!isDrivingStarted) return;
   if (isTheWorldActive) {
     setTheWorld(false, { silentToast: true });
@@ -635,7 +996,10 @@ function returnToHomeScreen() {
   wasMovingSinceStop = false;
   homeLookYaw = 0;
   homeLookPitch = 0;
+  needsHomeSceneWarmFrame = true;
   heldKeys.clear();
+
+  triggerDenGoWipe('乗務中断 — メニューへ戻ります', 'JR常磐線 運転シミュレーター');
 
   sound.stopDepartureMelody();
   sound.setAtsChimeActive(false);
@@ -659,15 +1023,18 @@ function returnToHomeScreen() {
   syncHomeSummary();
   broadcastCockpitTelemetry(null, true);
 
+  const destPage = targetPage || lastPreDrivePage || 'menu';
+  setHomePage(destPage, { pushHistory: !fromPopState });
+
   hudLayer.classList.add('hidden');
   btnRestoreHud.classList.add('hidden');
   isHudVisible = true;
   startOverlay.classList.remove('hidden');
 }
 
-btnStartDrive.addEventListener('click', startDrivingSession);
+btnStartDrive.addEventListener('click', () => startDrivingSession());
 btnReturnHome?.addEventListener('click', () => {
-  returnToHomeScreen();
+  returnToHomeScreen({ targetPage: 'menu' });
   btnReturnHome.blur();
 });
 
@@ -1615,10 +1982,9 @@ const dengo = new DenGoControllerManager({
     executeControllerAction(actionId);
   },
   onStartButtonDown: () => {
-    // ホーム画面での「運転開始」は START ボタン専用！
+    // 独立メニュー画面での決定・段階遷移・出発進行は START ボタンに連動！
     if (!isDrivingStarted && !isControllerModalOpen()) {
-      startDrivingSession();
-      return true;
+      return handleHomePrimaryConfirm();
     }
     return false;
   },
@@ -1686,6 +2052,26 @@ function populateControllerSelects() {
 populateControllerSelects();
 
 let _lastBadgeSummaryKey = '';
+let _prevHomeSelectHeld = false;
+
+function syncFreerunMasconSafety(diag) {
+  if (!freerunMasconSafety) return;
+  if (!diag.connected) {
+    freerunMasconSafety.classList.remove('warn');
+    freerunMasconSafety.textContent =
+      'キーボード操作 または USBマスコン自動認識待機中（初期ノッチ B4）';
+    return;
+  }
+  const idx = diag.confirmedNotchIndex;
+  const notchStr = diag.confirmedNotchId || '---';
+  if (idx !== null && idx > NEUTRAL_INDEX) {
+    freerunMasconSafety.classList.add('warn');
+    freerunMasconSafety.textContent = `注意：物理ハンドルが力行位置 (${notchStr}) です — 出発前にブレーキまたは N へ戻してください`;
+  } else {
+    freerunMasconSafety.classList.remove('warn');
+    freerunMasconSafety.textContent = `専用マスコン接続確認OK（現在位置: ${notchStr}）— STARTボタンで出発進行`;
+  }
+}
 
 function syncControllerBadges(diag) {
   const notchStr = diag.confirmedNotchId || '---';
@@ -1696,11 +2082,11 @@ function syncControllerBadges(diag) {
   if (startCtrlBadge) {
     startCtrlBadge.classList.toggle('connected', diag.connected);
     if (diag.connected) {
-      const shortName = diag.id.length > 32 ? `${diag.id.slice(0, 32)}…` : diag.id;
+      const shortName = diag.id.length > 36 ? `${diag.id.slice(0, 36)}…` : diag.id;
       startCtrlBadge.textContent = `接続中: ${shortName} ｜ 物理位置: ${notchStr}`;
     } else {
       startCtrlBadge.textContent =
-        'マスコン未検出 — USB接続後、ボタンを押すかハンドルを動かすと自動認識';
+        'マスコン未検出 — USB接続後、ボタンを押すかハンドルを動かすと自動認識します';
     }
   }
 
@@ -1709,6 +2095,8 @@ function syncControllerBadges(diag) {
     homeDockNotch.textContent = diag.connected ? notchStr : '未接続';
   }
 
+  syncFreerunMasconSafety(diag);
+
   if (btnOpenCtrlHud) {
     btnOpenCtrlHud.classList.toggle('ctrl-connected', diag.connected);
     btnOpenCtrlHud.textContent = diag.connected ? `マスコン: ${notchStr}` : 'マスコン設定';
@@ -1716,7 +2104,16 @@ function syncControllerBadges(diag) {
 }
 
 function syncHomeTestBench(diag) {
-  if (isDrivingStarted) return;
+  if (isDrivingStarted) {
+    _prevHomeSelectHeld = false;
+    return;
+  }
+  const selectNow = Boolean(diag.connected && diag.buttonsHeld?.select);
+  if (selectNow && !_prevHomeSelectHeld && !isControllerModalOpen() && currentHomePage !== 'controller') {
+    setHomePage('controller');
+  }
+  _prevHomeSelectHeld = selectNow;
+
   if (homeLiveNotchBadge) {
     homeLiveNotchBadge.textContent = diag.confirmedNotchId || '---';
   }
@@ -1724,6 +2121,8 @@ function syncHomeTestBench(diag) {
     homeDockNotch.classList.toggle('connected', diag.connected);
     homeDockNotch.textContent = diag.connected ? diag.confirmedNotchId || '---' : '未接続';
   }
+  syncFreerunMasconSafety(diag);
+
   const activeIdx =
     diag.confirmedNotchIndex !== null ? diag.confirmedNotchIndex : diag.rawNotchIndex;
   for (let i = 0; i < homeNotchCellEls.length; i++) {
@@ -1963,17 +2362,42 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (!isDrivingStarted) {
-    if (e.code === 'Escape' && isHomeZenMode) {
+    if (e.code === 'Escape' && currentHomePage !== 'title') {
       e.preventDefault();
-      setHomeZenMode(false);
+      if (currentHomePage === 'menu') {
+        setHomePage('title');
+      } else {
+        setHomePage('menu');
+      }
       return;
+    }
+    if (
+      (e.code === 'ArrowUp' || e.code === 'ArrowDown') &&
+      !(e.target && e.target.tagName === 'SELECT')
+    ) {
+      if (currentHomePage === 'menu') {
+        e.preventDefault();
+        const keys = ['freerun', 'missions', 'controller', 'garage', 'sidecar'];
+        const cur = Math.max(0, keys.indexOf(selectedMenuModeKey));
+        const next = (cur + (e.code === 'ArrowDown' ? 1 : keys.length - 1)) % keys.length;
+        setMenuModeHighlight(keys[next]);
+        return;
+      }
+      if (currentHomePage === 'missions') {
+        e.preventDefault();
+        const mKeys = ['m01', 'm02', 'm03', 'm04', 'm05'];
+        const cur = Math.max(0, mKeys.indexOf(selectedMissionId));
+        const next = (cur + (e.code === 'ArrowDown' ? 1 : mKeys.length - 1)) % mKeys.length;
+        applyMissionPreset(mKeys[next]);
+        return;
+      }
     }
     if (
       e.code === 'Enter' &&
       !(e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON'))
     ) {
       e.preventDefault();
-      startDrivingSession();
+      handleHomePrimaryConfirm();
     }
     return;
   }
@@ -2414,8 +2838,14 @@ function stepFrame({ skipRender = false, fixedDt = null } = {}) {
     return;
   }
 
-  // ホーム画面表示中：自列車の物理・ノッチは完全停止したまま、E531系10両編成＆夕景ショーケースカメラを描画！
+  // メニューアプリ表示中：タイトル画面では3Dデモカメラを描画し、不透明コンソールページでは不要な3D負荷をゼロ化！
   if (!isDrivingStarted) {
+    if (currentHomePage !== 'title' && !needsHomeSceneWarmFrame) {
+      broadcastCockpitTelemetry(null);
+      return;
+    }
+    needsHomeSceneWarmFrame = false;
+
     const homeD = selectedStartDistance;
     const sceneryFocusD =
       homeCamMode === 'sumida'
@@ -2899,8 +3329,13 @@ window.__sim = {
       car1ExteriorVisible: Boolean(cabView.playerCars?.[0]?.visible),
       cabInteriorVisible: Boolean(cabView.cabInterior?.visible),
       homeCamMode,
-      isHomeZenMode,
+      currentHomePage,
+      urlHash: window.location.hash,
     };
+  },
+  setHomePage(p) {
+    setHomePage(p);
+    return currentHomePage;
   },
 };
 
