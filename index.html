@@ -1,0 +1,1073 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JR常磐線 運転シミュレーター | 日暮里〜北千住 (Three.js Photorealistic Cab)</title>
+    <meta
+      name="description"
+      content="Three.js PBR・物理大気散乱・Web Audio APIによるJR常磐線（日暮里〜三河島〜南千住〜北千住 5.2km）一人称視点フォトリアル電車運転シミュレーター"
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23009e52'/%3E%3Ctext x='16' y='22' font-family='sans-serif' font-size='15' font-weight='bold' fill='white' text-anchor='middle'%3EJJ%3C/text%3E%3C/svg%3E"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <script type="module" crossorigin src="./assets/main-DapCJ-Q5.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/dengoController-CfsqJVev.js">
+    <link rel="stylesheet" crossorigin href="./assets/main-DNWfi6BN.css">
+  </head>
+  <body>
+    <main id="app-root">
+      <canvas id="sim-canvas" aria-label="JR常磐線 3D運転席ビュー"></canvas>
+
+      <!-- 『電車でGO!!』風 ダイアゴナル・シャッター画面遷移ワイプ -->
+      <div id="dengo-transition" class="dengo-transition" aria-hidden="true">
+        <div class="dengo-wipe-band emerald"></div>
+        <div class="dengo-wipe-band blue"></div>
+        <div class="dengo-wipe-center">
+          <span class="jj-square-badge">JJ</span>
+          <div class="dengo-wipe-text">
+            <strong id="dengo-wipe-title">出発進行 — 運転席へ移動中</strong>
+            <span id="dengo-wipe-sub">JR常磐線（快速）E531系0番台 K401編成</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 独立フロントエンド：『電車でGO!!』スタイル マルチスクリーン・メニューアプリ（HUDではなく完全独立ページ構成） -->
+      <section
+        id="start-overlay"
+        class="dengo-app"
+        data-current-page="title"
+        aria-labelledby="sim-title"
+      >
+        <!-- ===============================================================
+             PAGE 0: タイトル画面（白×常磐エメラルド斜めグラフィック ＋ 右側ライブ3Dデモ）
+             =============================================================== -->
+        <div class="dengo-page dengo-title-page" data-dengo-page="title">
+          <div class="dengo-title-slab">
+            <div class="dengo-slab-stripes" aria-hidden="true">
+              <span></span>
+              <span></span>
+            </div>
+
+            <div class="dengo-title-content">
+              <div class="dengo-eyebrow-row">
+                <span class="jj-square-badge" id="home-jj-badge">JJ</span>
+                <span class="dengo-eyebrow-text">JR EAST JOBAN RAPID LINE SIMULATOR</span>
+              </div>
+
+              <h1 id="sim-title" class="dengo-logo-lockup">
+                <span class="logo-line-sub">JR常磐線 運転シミュレーター</span>
+                <span class="logo-main-row">
+                  <span class="logo-kanji">常磐線で</span>
+                  <span class="logo-go-badge">GO<i>!!</i></span>
+                </span>
+                <span class="logo-catch">はしろう常磐快速線 ── 日暮里 ▸ 三河島 ▸ 南千住 ▸ 北千住</span>
+              </h1>
+
+              <p class="dengo-title-spec" id="home-train-designation">
+                E531系0番台 K401編成 (10両) ／ 実寸 5.2 km 物理・ATS-P再現 ／ 『電車でGO!』専用マスコン対応
+              </p>
+
+              <div class="dengo-title-cta-group">
+                <button type="button" id="btn-title-start" class="dengo-press-start-btn">
+                  <span class="press-start-en">PRESS START</span>
+                  <span class="press-start-ja">クリック または STARTボタン でメインメニューへ</span>
+                </button>
+
+                <div class="dengo-title-quick-row">
+                  <button type="button" class="dengo-ghost-pill" id="btn-title-quick-free">
+                    フリー走行へ直行 ▸
+                  </button>
+                  <button type="button" class="dengo-ghost-pill" id="btn-title-quick-ctrl">
+                    マスコン動作確認 ▸
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="dengo-title-copyright">
+              PURE RAILWAY DRIVING SIMULATOR · NO ARCADE TIMERS OR PENALTIES · WEBGL PBR &amp; WEB AUDIO
+            </div>
+          </div>
+
+          <!-- タイトル画面右上のデモカメラ切替ピル -->
+          <div class="dengo-title-cam-box">
+            <span class="live-dot" aria-hidden="true"></span>
+            <label for="home-cam-select" class="sr-only">デモカメラ視点</label>
+            <select id="home-cam-select" aria-label="タイトル背景3Dカメラアングル">
+              <option value="hero">DEMO視点: 先頭車 クハE531</option>
+              <option value="greencar">DEMO視点: 2階建てグリーン車</option>
+              <option value="corridor">DEMO視点: 日暮里14線コリドー</option>
+              <option value="sumida">DEMO視点: 隅田川橋梁・夕景</option>
+              <option value="cab_preview">DEMO視点: 3D運転台インテリア</option>
+            </select>
+          </div>
+
+          <div class="dengo-title-caption" id="home-scene-caption">
+            <span class="live-dot" aria-hidden="true"></span>
+            <span id="home-scene-caption-text">ATTRACT 3D · JJ02 日暮里駅 4番線 · E531系0番台 K401編成</span>
+          </div>
+        </div>
+
+        <!-- ===============================================================
+             共通コンソールヘッダー（完全不透明の独立メニューページ群で表示）
+             =============================================================== -->
+        <header class="dengo-console-header" id="dengo-header">
+          <div class="dengo-header-left">
+            <button type="button" class="dengo-back-btn" id="btn-dengo-back" title="前の画面へ戻る (Esc)">
+              ◂ 戻る
+            </button>
+            <div class="dengo-header-ribbon">
+              <span class="ribbon-en" id="dengo-page-kicker">MODE SELECT</span>
+              <h2 class="ribbon-ja" id="dengo-page-heading">モードセレクト</h2>
+            </div>
+          </div>
+
+          <nav class="dengo-step-nav" id="dengo-step-nav" aria-label="ページ切替">
+            <button type="button" class="dengo-nav-pill active" data-nav-page="menu">モード選択</button>
+            <button type="button" class="dengo-nav-pill" data-nav-page="freerun">フリー走行</button>
+            <button type="button" class="dengo-nav-pill" data-nav-page="missions">シチュエーション</button>
+            <button type="button" class="dengo-nav-pill" data-nav-page="controller">マスコン点検</button>
+            <button type="button" class="dengo-nav-pill" data-nav-page="garage">車両・音源</button>
+          </nav>
+
+          <div class="dengo-header-right">
+            <button
+              type="button"
+              class="dengo-mascon-chip"
+              id="btn-dock-mascon"
+              title="クリックで「マスコン点検」ページを開きます（メニュー中は車両停止）"
+            >
+              <span class="chip-kicker">MASCON</span>
+              <span id="home-dock-notch" class="chip-notch">未接続</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- ===============================================================
+             PAGE 1: モードセレクト画面（完全不透明・白基調コンソールメニュー）
+             =============================================================== -->
+        <div class="dengo-page dengo-opaque-page hidden" data-dengo-page="menu">
+          <div class="dengo-menu-grid">
+            <div class="dengo-mode-list" role="list">
+              <button
+                type="button"
+                class="dengo-mode-card emerald selected"
+                data-goto-page="freerun"
+                data-mode-preview="freerun"
+                id="btn-mode-freerun"
+              >
+                <span class="mode-num">01</span>
+                <span class="mode-tag">FREE RUN</span>
+                <span class="mode-body">
+                  <strong>フリー走行（乗務条件設定）</strong>
+                  <small>種別（快速／特快）・発車駅・夕景・天候を自由に選んで運転席へ</small>
+                </span>
+                <span class="mode-chevron">▸</span>
+              </button>
+
+              <button
+                type="button"
+                class="dengo-mode-card blue"
+                data-goto-page="missions"
+                data-mode-preview="missions"
+                id="btn-mode-missions"
+              >
+                <span class="mode-num">02</span>
+                <span class="mode-tag">SCENARIO</span>
+                <span class="mode-body">
+                  <strong>シチュエーション乗務（全5行路）</strong>
+                  <small>特別快速ノンストップや雨天薄暮など実車シチュエーションから選択</small>
+                </span>
+                <span class="mode-chevron">▸</span>
+              </button>
+
+              <button
+                type="button"
+                class="dengo-mode-card slate"
+                data-goto-page="controller"
+                data-mode-preview="controller"
+                id="btn-mode-controller"
+              >
+                <span class="mode-num">03</span>
+                <span class="mode-tag">MASCON CHECK</span>
+                <span class="mode-body">
+                  <strong>マスコン・コントローラー点検</strong>
+                  <small>JC-PS101USV 全15段ノッチ試験・N/P4補正・ボタン割当・実機学習</small>
+                </span>
+                <span class="mode-chevron">▸</span>
+              </button>
+
+              <button
+                type="button"
+                class="dengo-mode-card teal"
+                data-goto-page="garage"
+                data-mode-preview="garage"
+                id="btn-mode-garage"
+              >
+                <span class="mode-num">04</span>
+                <span class="mode-tag">GARAGE &amp; AUDIO</span>
+                <span class="mode-body">
+                  <strong>E531系車両図鑑・実録音源・操作案内</strong>
+                  <small>10両編成図と主要諸元、サンプリング音源の読込＆試聴スタジオ</small>
+                </span>
+                <span class="mode-chevron">▸</span>
+              </button>
+
+              <button
+                type="button"
+                class="dengo-mode-card navy"
+                data-mode-preview="sidecar"
+                id="btn-menu-sidecar"
+              >
+                <span class="mode-num">05</span>
+                <span class="mode-tag">SIDECAR LCD</span>
+                <span class="mode-body">
+                  <strong>別窓LCD計器モニタ起動 (SideCar)</strong>
+                  <small>iPadやサブ画面にE531系グラスコックピット計器盤を別ウィンドウ表示</small>
+                </span>
+                <span class="mode-chevron">⧉</span>
+              </button>
+            </div>
+
+            <!-- 右側：モードプレビュー＆E531系ベクターグラフィックカード -->
+            <aside class="dengo-preview-card">
+              <div class="preview-card-header">
+                <span class="preview-kicker" id="menu-preview-kicker">MODE 01 · FREE RUN</span>
+                <h3 id="menu-preview-title">フリー走行（乗務条件設定）</h3>
+              </div>
+
+              <!-- E531系0番台 フロントマスク＆路線シンボル ベクターイラスト -->
+              <div class="e531-hero-graphic" aria-hidden="true">
+                <svg viewBox="0 0 520 210" class="e531-svg">
+                  <defs>
+                    <linearGradient id="skyGrad" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stop-color="#19283a" />
+                      <stop offset="55%" stop-color="#2c4460" />
+                      <stop offset="100%" stop-color="#d87b4a" />
+                    </linearGradient>
+                    <linearGradient id="bodySteel" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#f6f9fc" />
+                      <stop offset="50%" stop-color="#dce3ec" />
+                      <stop offset="100%" stop-color="#bac5d2" />
+                    </linearGradient>
+                  </defs>
+                  <rect width="520" height="210" rx="12" fill="url(#skyGrad)" />
+                  <polygon points="0,168 520,118 520,210 0,210" fill="#131c27" />
+                  <polygon points="0,158 520,104 520,114 0,168" fill="#00a859" />
+                  <polygon points="0,168 520,114 520,121 0,175" fill="#0072bc" />
+                  <!-- 架線トラス -->
+                  <line x1="68" y1="14" x2="68" y2="195" stroke="rgba(255,255,255,0.22)" stroke-width="3" />
+                  <line x1="452" y1="14" x2="452" y2="195" stroke="rgba(255,255,255,0.22)" stroke-width="3" />
+                  <line x1="50" y1="34" x2="470" y2="34" stroke="rgba(255,255,255,0.2)" stroke-width="2" />
+                  <!-- クハE531 側面パース -->
+                  <polygon points="282,42 486,68 486,164 282,174" fill="url(#bodySteel)" />
+                  <polygon points="282,66 486,86 486,96 282,78" fill="#0072bc" />
+                  <polygon points="282,132 486,136 486,149 282,148" fill="#0072bc" />
+                  <polygon points="282,148 486,149 486,154 282,154" fill="#00a859" />
+                  <!-- 側面窓 -->
+                  <polygon points="304,85 346,89 346,124 304,123" fill="#1e2a38" />
+                  <polygon points="358,90 398,93 398,125 358,124" fill="#1e2a38" />
+                  <polygon points="410,94 446,97 446,126 410,125" fill="#1e2a38" />
+                  <!-- クハE531 前面FRP白マスク -->
+                  <rect x="132" y="36" width="154" height="138" rx="14" fill="#f7fafe" stroke="#cfd8e3" stroke-width="2" />
+                  <!-- 前面ブラックフェイスガラス＆行先LED -->
+                  <rect x="143" y="45" width="132" height="68" rx="8" fill="#141c24" />
+                  <rect x="154" y="50" width="36" height="12" rx="2" fill="#232d38" />
+                  <text x="172" y="59" fill="#ff9e2c" font-size="8" font-family="monospace" font-weight="bold" text-anchor="middle">1685H</text>
+                  <rect x="195" y="50" width="68" height="12" rx="2" fill="#232d38" />
+                  <text x="229" y="59" fill="#3be28f" font-size="8" font-family="sans-serif" font-weight="bold" text-anchor="middle">常磐線 快速</text>
+                  <!-- 運転室窓ガラス -->
+                  <rect x="150" y="66" width="118" height="41" rx="4" fill="#26384c" />
+                  <!-- 上部HIDライト -->
+                  <circle cx="203" cy="49" r="2.6" fill="#fffbe0" />
+                  <circle cx="215" cy="49" r="2.6" fill="#fffbe0" />
+                  <!-- 前面青帯＋エメラルド帯 -->
+                  <rect x="132" y="118" width="154" height="18" fill="#0072bc" />
+                  <rect x="132" y="136" width="154" height="5" fill="#00a859" />
+                  <text x="268" y="130" fill="#ffffff" font-size="9" font-family="sans-serif" font-weight="bold" text-anchor="end">JR</text>
+                  <!-- 腰部前照灯・尾灯ケース -->
+                  <rect x="144" y="146" width="28" height="10" rx="3" fill="#1b232d" />
+                  <circle cx="152" cy="151" r="3.2" fill="#ffffff" />
+                  <circle cx="164" cy="151" r="2.8" fill="#ff3b30" />
+                  <rect x="246" y="146" width="28" height="10" rx="3" fill="#1b232d" />
+                  <circle cx="266" cy="151" r="3.2" fill="#ffffff" />
+                  <circle cx="254" cy="151" r="2.8" fill="#ff3b30" />
+                  <!-- 強化型スカート＆連結器 -->
+                  <polygon points="136,172 282,172 272,194 146,194" fill="#cfd7e0" />
+                  <polygon points="186,172 232,172 228,194 190,194" fill="#323c47" />
+                  <rect x="201" y="177" width="16" height="12" rx="2" fill="#546170" />
+                </svg>
+              </div>
+
+              <p class="preview-desc" id="menu-preview-desc">
+                列車種別（快速 1685H／特別快速 3187M）、発車駅（日暮里・三河島・南千住）、夕景プリセット、晴雨粘着条件を自由に組み合わせて乗務を開始します。
+              </p>
+
+              <div class="preview-current-box">
+                <span class="preview-box-label">現在の設定行路</span>
+                <strong id="menu-current-summary">
+                  1685H 快速 取手行 ｜ 日暮里 4番線発 ▸ 北千住 ｜ 晴天 · 茜色マジックアワー
+                </strong>
+              </div>
+            </aside>
+          </div>
+        </div>
+
+        <!-- ===============================================================
+             PAGE 2: フリー走行・乗務条件設定 ＆ 出発確認画面（完全不透明ページ）
+             =============================================================== -->
+        <div class="dengo-page dengo-opaque-page hidden" data-dengo-page="freerun">
+          <div class="dengo-freerun-layout">
+            <!-- 左カラム：3ステップ条件選択 -->
+            <div class="dengo-setup-col">
+              <section class="dengo-card">
+                <div class="dengo-card-head">
+                  <span class="step-badge">STEP 1</span>
+                  <h3>列車種別・運用選択</h3>
+                </div>
+                <div class="service-plates" id="service-select">
+                  <button type="button" class="service-plate active" data-service="rapid" id="btn-service-rapid">
+                    <span class="plate-badge rapid">快速</span>
+                    <span class="plate-meta">
+                      <strong>1685H 常磐線（快速）取手行</strong>
+                      <small>日暮里・三河島・南千住・北千住 全駅停車 (5.2 km)</small>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    class="service-plate"
+                    data-service="special_rapid"
+                    id="btn-service-special"
+                  >
+                    <span class="plate-badge special">特別快速</span>
+                    <span class="plate-meta">
+                      <strong>3187M 常磐線 特別快速 土浦行</strong>
+                      <small>日暮里 ▸ 北千住 直行（三河島・南千住 高速通過）</small>
+                    </span>
+                  </button>
+                </div>
+              </section>
+
+              <section class="dengo-card">
+                <div class="dengo-card-head">
+                  <span class="step-badge">STEP 2</span>
+                  <h3>発車駅・乗務区間選択（JR駅名標クリックで始発駅変更）</h3>
+                </div>
+
+                <div class="jr-signboard-strip" id="start-station-select" role="listbox" aria-label="発車駅選択">
+                  <button
+                    type="button"
+                    class="jr-station-card active"
+                    data-start-dist="0"
+                    data-st-id="nippori"
+                    data-route-st="nippori"
+                  >
+                    <div class="jr-st-top">
+                      <span class="jr-code">JJ 02</span>
+                      <span class="jr-stop-tag" id="route-tag-nippori">始発</span>
+                    </div>
+                    <strong class="jr-st-kanji">日暮里</strong>
+                    <span class="jr-st-en">Nippori</span>
+                    <div class="jr-st-bar"></div>
+                    <small class="jr-st-foot">0.0 km · 4番線</small>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="jr-station-card"
+                    data-start-dist="1200"
+                    data-st-id="mikawashima"
+                    data-route-st="mikawashima"
+                  >
+                    <div class="jr-st-top">
+                      <span class="jr-code">JJ 03</span>
+                      <span class="jr-stop-tag" id="route-tag-mikawashima">停車</span>
+                    </div>
+                    <strong class="jr-st-kanji">三河島</strong>
+                    <span class="jr-st-en">Mikawashima</span>
+                    <div class="jr-st-bar"></div>
+                    <small class="jr-st-foot">1.2 km · 1番線</small>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="jr-station-card"
+                    data-start-dist="3400"
+                    data-st-id="minamisenju"
+                    data-route-st="minamisenju"
+                  >
+                    <div class="jr-st-top">
+                      <span class="jr-code">JJ 04</span>
+                      <span class="jr-stop-tag" id="route-tag-minamisenju">停車</span>
+                    </div>
+                    <strong class="jr-st-kanji">南千住</strong>
+                    <span class="jr-st-en">Minami-Senju</span>
+                    <div class="jr-st-bar"></div>
+                    <small class="jr-st-foot">3.4 km · 1番線</small>
+                  </button>
+
+                  <div class="jr-station-card terminal" data-route-st="kitasenju" aria-disabled="true">
+                    <div class="jr-st-top">
+                      <span class="jr-code">JJ 05</span>
+                      <span class="jr-stop-tag terminal">終着</span>
+                    </div>
+                    <strong class="jr-st-kanji">北千住</strong>
+                    <span class="jr-st-en">Kita-Senju</span>
+                    <div class="jr-st-bar"></div>
+                    <small class="jr-st-foot">5.2 km · 1番線</small>
+                  </div>
+                </div>
+              </section>
+
+              <section class="dengo-card">
+                <div class="dengo-card-head">
+                  <span class="step-badge">STEP 3</span>
+                  <h3>時間帯・気象粘着シチュエーション</h3>
+                </div>
+                <div class="dengo-env-split">
+                  <div class="env-group">
+                    <span class="env-label">時間帯・太陽高度</span>
+                    <div class="dengo-pill-group" id="time-select">
+                      <button type="button" class="seg-btn" data-preset="golden_hour" id="btn-preset-golden">
+                        黄金色の夕暮れ (16:35)
+                      </button>
+                      <button type="button" class="seg-btn active" data-preset="magic_hour" id="btn-preset-magic">
+                        茜色マジックアワー (17:05)
+                      </button>
+                      <button type="button" class="seg-btn" data-preset="twilight" id="btn-preset-twilight">
+                        群青の薄暮 (17:30)
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="env-group">
+                    <span class="env-label">天候・レール粘着条件</span>
+                    <div class="dengo-pill-group" id="weather-select">
+                      <button type="button" class="seg-btn active" data-weather="clear" id="btn-weather-clear">
+                        晴天（ドライレール）
+                      </button>
+                      <button type="button" class="seg-btn" data-weather="rain" id="btn-weather-rain">
+                        雨天（湿潤粘着・ワイパー作動）
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            <!-- 右カラム：JR乗務指示書（スタフ）＆ 出発進行ボタン -->
+            <aside class="dengo-dispatch-board">
+              <div class="led-destination-board" aria-label="行先表示器プレビュー">
+                <span class="led-train-no" id="freerun-led-no">1685H</span>
+                <span class="led-type rapid" id="freerun-led-type">快 速</span>
+                <div class="led-dest-stack">
+                  <strong id="freerun-led-dest">取 手</strong>
+                  <small id="freerun-led-en">JOBAN LINE · FOR TORIDE</small>
+                </div>
+              </div>
+
+              <div class="dispatch-staff-sheet">
+                <div class="staff-sheet-title">乗務行路指示書（水戸支社 勝田車両センター K401編成）</div>
+                <dl class="dispatch-dl">
+                  <div>
+                    <dt>運転区間</dt>
+                    <dd id="freerun-spec-section">日暮里 4番線 (0.0 km) ▸ 北千住 1番線 (5.2 km)</dd>
+                  </div>
+                  <div>
+                    <dt>環境・粘着</dt>
+                    <dd id="freerun-spec-env">晴天（ドライレール） · 茜色マジックアワー</dd>
+                  </div>
+                  <div>
+                    <dt>保安装置</dt>
+                    <dd>ATS-P連続パターン · EB装置 · <strong>戸開時絶対EBロック</strong></dd>
+                  </div>
+                </dl>
+
+                <div class="dispatch-brief-note" id="home-route-brief">
+                  【1685H 快速・日暮里発】4番線発車直後に片渡り分岐(55 km/h)と半径300mの三河島大カーブ(60 km/h)が連続します。ATS-Pパターン接近に注意し、1.2 km先の三河島1番線を目指します。
+                </div>
+
+                <div class="dispatch-safety-bar" id="freerun-mascon-safety">
+                  キーボード操作 または USBマスコン自動認識待機中（初期ノッチ B4）
+                </div>
+              </div>
+
+              <div class="dispatch-cta-stack">
+                <button type="button" id="btn-start-drive" class="dengo-launch-btn">
+                  <span class="launch-sub">ALL CLEAR · DEPARTURE</span>
+                  <span class="launch-main">出発進行！ ── 運転席へ（START / Enter）</span>
+                </button>
+
+                <button
+                  type="button"
+                  id="btn-home-popout-panel"
+                  class="dengo-sub-btn"
+                  title="iPad (SideCar) やサブ画面用のE531系LCD計器モニタを別ウィンドウで開きます"
+                >
+                  別窓LCD計器モニタを開く (SideCar対応)
+                </button>
+              </div>
+            </aside>
+          </div>
+        </div>
+
+        <!-- ===============================================================
+             PAGE 3: シチュエーション乗務（全5行路セレクト・完全不透明ページ）
+             =============================================================== -->
+        <div class="dengo-page dengo-opaque-page hidden" data-dengo-page="missions">
+          <div class="dengo-missions-layout">
+            <div class="dengo-mission-list" id="mission-list" role="listbox" aria-label="シチュエーション行路一覧">
+              <button type="button" class="dengo-mission-item active" data-mission-id="m01">
+                <span class="m-code">DUTY 01</span>
+                <span class="m-badge rapid">快速</span>
+                <span class="m-titles">
+                  <strong>夕暮れの初乗務・日暮里全区間</strong>
+                  <small>日暮里 ▸ 北千住 (5.2 km) ｜ 晴天 · 黄金色の夕暮れ</small>
+                </span>
+              </button>
+
+              <button type="button" class="dengo-mission-item" data-mission-id="m02">
+                <span class="m-code">DUTY 02</span>
+                <span class="m-badge rapid">快速</span>
+                <span class="m-titles">
+                  <strong>茜色の高架快走 95 km/h・三河島発</strong>
+                  <small>三河島 ▸ 北千住 (4.0 km) ｜ 晴天 · 茜色マジックアワー</small>
+                </span>
+              </button>
+
+              <button type="button" class="dengo-mission-item" data-mission-id="m03">
+                <span class="m-code">DUTY 03</span>
+                <span class="m-badge rapid">快速</span>
+                <span class="m-titles">
+                  <strong>隅田川橋梁と北千住終端照査・南千住発</strong>
+                  <small>南千住 ▸ 北千住 (1.8 km) ｜ 晴天 · 茜色マジックアワー</small>
+                </span>
+              </button>
+
+              <button type="button" class="dengo-mission-item" data-mission-id="m04">
+                <span class="m-code">DUTY 04</span>
+                <span class="m-badge special">特別快速</span>
+                <span class="m-titles">
+                  <strong>特別快速 3187M ノンストップ直行</strong>
+                  <small>日暮里 ▸ 北千住 (2駅通過) ｜ 晴天 · 茜色マジックアワー</small>
+                </span>
+              </button>
+
+              <button type="button" class="dengo-mission-item" data-mission-id="m05">
+                <span class="m-code">DUTY 05</span>
+                <span class="m-badge rain">雨天・薄暮</span>
+                <span class="m-titles">
+                  <strong>雨夜の湿潤レール粘着乗務・全区間</strong>
+                  <small>日暮里 ▸ 北千住 (5.2 km) ｜ 雨天・耐雪制動 · 群青の薄暮</small>
+                </span>
+              </button>
+            </div>
+
+            <aside class="dengo-mission-detail">
+              <div class="mission-detail-head">
+                <span class="mission-kicker" id="mission-detail-code">DUTY 01 · 1685H RAPID</span>
+                <h3 id="mission-detail-title">夕暮れの初乗務・日暮里全区間</h3>
+                <div class="mission-tags" id="mission-detail-tags">
+                  <span>全4駅停車</span>
+                  <span>R300急曲線</span>
+                  <span>ドライレール</span>
+                </div>
+              </div>
+
+              <p class="mission-detail-desc" id="mission-detail-desc">
+                16:35の黄金色に染まる日暮里駅4番線から出発し、三河島・南千住に停車して終着・北千住1番線を目指す基本行路です。R300大カーブ(60 km/h)から高架直線(95 km/h)、隅田川橋梁(85 km/h)まで常磐線快速の全要素を体験できます。
+              </p>
+
+              <div class="mission-speed-profile">
+                <span class="profile-label">主要制限速度プロファイル</span>
+                <div class="profile-steps" id="mission-detail-limits">
+                  <span>日暮里分岐 55</span>
+                  <span>▸</span>
+                  <span>大カーブ 60</span>
+                  <span>▸</span>
+                  <span>高架直線 95</span>
+                  <span>▸</span>
+                  <span>隅田川橋梁 85</span>
+                  <span>▸</span>
+                  <span>北千住進入 45 km/h</span>
+                </div>
+              </div>
+
+              <div class="dispatch-cta-stack">
+                <button type="button" class="dengo-launch-btn" id="btn-start-mission">
+                  <span class="launch-sub">SCENARIO DISPATCH</span>
+                  <span class="launch-main">この行路で出発進行！（START / Enter）</span>
+                </button>
+                <button type="button" class="dengo-sub-btn" id="btn-edit-mission-freerun">
+                  フリー走行画面で条件を微調整する ▸
+                </button>
+              </div>
+            </aside>
+          </div>
+        </div>
+
+        <!-- ===============================================================
+             PAGE 4: マスコン・コントローラー点検スタジオ（完全不透明ページ）
+             =============================================================== -->
+        <div class="dengo-page dengo-opaque-page hidden" data-dengo-page="controller">
+          <div class="dengo-ctrl-studio">
+            <section class="dengo-card">
+              <div class="dengo-card-head">
+                <span class="step-badge">LIVE MONITOR</span>
+                <h3>『電車でGO!』専用マスコン 全15段リアルタイム試験ベンチ</h3>
+              </div>
+
+              <div id="start-ctrl-badge" class="dengo-ctrl-conn-banner">
+                マスコン未検出 — USB接続後、ボタンを押すかハンドルを動かすと自動認識します
+              </div>
+
+              <div class="dengo-big-notch-row">
+                <div class="big-notch-box">
+                  <span class="big-notch-label">確定ノッチ位置</span>
+                  <strong id="home-live-notch-badge" class="big-notch-val">---</strong>
+                </div>
+                <div class="big-notch-strip-wrap">
+                  <span class="env-label">全15段 リアルタイムゲージ（この画面では列車は動きません）</span>
+                  <div id="home-live-notches" class="ctrl-notch-strip light-theme"></div>
+                </div>
+              </div>
+
+              <div class="dengo-lamp-section">
+                <span class="env-label">物理ボタン入力ランプ確認（STARTボタンもこの画面では乗務開始せず点灯試験できます）</span>
+                <div class="ctrl-btn-lamps light-theme" id="home-live-buttons">
+                  <span class="ctrl-lamp" data-home-lamp="a">A 電笛</span>
+                  <span class="ctrl-lamp" data-home-lamp="b">B 空笛</span>
+                  <span class="ctrl-lamp" data-home-lamp="c">C 扉開閉 / EB</span>
+                  <span class="ctrl-lamp" data-home-lamp="select">SELECT 駅メロ</span>
+                  <span class="ctrl-lamp" data-home-lamp="start">START 開始/視点</span>
+                </div>
+              </div>
+            </section>
+
+            <aside class="dengo-card dengo-ctrl-side">
+              <div class="dengo-card-head">
+                <span class="step-badge">JC-PS101USV</span>
+                <h3>N / P4 同一信号の自動分離と補正</h3>
+              </div>
+              <p class="dengo-body-text">
+                PS1/PS2用『電車でGO!』マスコンを <strong>ELECOM JC-PS101USV</strong> 経由でMacに接続した際、コンバータの左右同時押し優先仕様により <strong>N と P4 が全く同じUSB信号</strong>になりますが、本シミュレーターは250Hzサンプリングとノッチ遷移履歴から自動で N と P4 を分離します。
+              </p>
+              <p class="dengo-body-text">
+                万一表示が逆転した場合は、物理ハンドルを <strong>N（ニュートラル）</strong> に置いた状態で下の補正ボタンを押してください。
+              </p>
+
+              <div class="dispatch-cta-stack" style="margin-top: auto">
+                <button type="button" class="dengo-sub-btn strong" id="btn-home-reset-zone">
+                  現在位置を N（ニュートラル）基準に補正
+                </button>
+                <button type="button" class="dengo-sub-btn emerald-outline" id="btn-open-ctrl-start">
+                  詳細ボタン割当・ブレーキ段数・実機学習を開く
+                </button>
+                <button type="button" class="dengo-launch-btn compact" id="btn-ctrl-to-freerun">
+                  <span class="launch-main">点検完了 ── フリー走行（出区確認）へ ▸</span>
+                </button>
+              </div>
+            </aside>
+          </div>
+        </div>
+
+        <!-- ===============================================================
+             PAGE 5: E531系車両図鑑・実録音源スタジオ・操作案内（完全不透明ページ）
+             =============================================================== -->
+        <div class="dengo-page dengo-opaque-page hidden" data-dengo-page="garage">
+          <div class="dengo-garage-layout">
+            <section class="dengo-card">
+              <div class="dengo-card-head">
+                <span class="step-badge">CONSIST</span>
+                <h3>JR東日本 E531系0番台（勝田車両センター K401編成・基本10両）編成図</h3>
+              </div>
+
+              <div class="e531-consist-diagram" aria-label="10両編成図">
+                <div class="car-box lead"><span>1号車</span><strong>クハE531</strong><small>CP · 運転台</small></div>
+                <div class="car-box motor"><span>2号車 ◇</span><strong>モハE531</strong><small>VVVF · M</small></div>
+                <div class="car-box motor"><span>3号車</span><strong>モハE530</strong><small>SIV · M'</small></div>
+                <div class="car-box green"><span>4号車 2F</span><strong>サロE531</strong><small>グリーン車</small></div>
+                <div class="car-box green"><span>5号車 2F</span><strong>サロE530</strong><small>グリーン車</small></div>
+                <div class="car-box trailer"><span>6号車</span><strong>サハE530</strong><small>付随車 T</small></div>
+                <div class="car-box motor"><span>7号車 ◇</span><strong>モハE531</strong><small>VVVF · M</small></div>
+                <div class="car-box motor"><span>8号車</span><strong>モハE530</strong><small>SIV · M'</small></div>
+                <div class="car-box motor"><span>9号車 ◇</span><strong>モハE531</strong><small>VVVF · M</small></div>
+                <div class="car-box lead"><span>10号車</span><strong>クハE530</strong><small>CP · 上野方</small></div>
+              </div>
+
+              <div class="garage-specs-strip">
+                <div><span>MT比・編成出力</span><strong>6M4T（MT75形 140 kW × 24基）</strong></div>
+                <div><span>主制御装置</span><strong>日立2レベルIGBT-VVVF (SC85A)</strong></div>
+                <div><span>制動方式</span><strong>純電気回生併用 電気指令式空気ブレーキ</strong></div>
+                <div><span>最高速度</span><strong>設計 130 km/h（日暮里〜北千住 95 km/h）</strong></div>
+              </div>
+            </section>
+
+            <div class="dengo-garage-bottom">
+              <section class="dengo-card">
+                <div class="dengo-card-head">
+                  <span class="step-badge">AUDIO STUDIO</span>
+                  <h3>実録サンプリング音源読込 ＆ サウンド試聴</h3>
+                </div>
+                <p class="dengo-body-text">
+                  お手持ちの <code>.wav / .mp3 / .ogg</code> 音源を選択または画面へドロップすると、ファイル名から自動判別して実録音源へ切り替わります。
+                </p>
+                <div class="audio-loader-bar">
+                  <span id="sample-status-label" class="audio-status-text">
+                    未選択 — 物理モデリング＆内蔵シンセ音源で再生中
+                  </span>
+                  <button type="button" class="dengo-sub-btn compact-btn" id="btn-load-samples">
+                    音源ファイル選択
+                  </button>
+                  <input type="file" id="input-audio-samples" multiple accept="audio/*" hidden />
+                </div>
+                <div class="sound-preview-row">
+                  <button type="button" class="dengo-sub-btn compact-btn" id="btn-preview-horn">空笛 試聴</button>
+                  <button type="button" class="dengo-sub-btn compact-btn" id="btn-preview-elec-horn">電笛 試聴</button>
+                  <button type="button" class="dengo-sub-btn compact-btn" id="btn-preview-buzzer">420Hz車掌ブザー</button>
+                  <button type="button" class="dengo-sub-btn compact-btn" id="btn-preview-ats">ATS-Pチャイム</button>
+                </div>
+              </section>
+
+              <section class="dengo-card">
+                <div class="dengo-card-head">
+                  <span class="step-badge">CONTROLS</span>
+                  <h3>操作リファレンス ＆ 保安インターロック</h3>
+                </div>
+                <ul class="dengo-manual-list">
+                  <li><strong>専用マスコン：</strong>全15段直結 · <code>START</code> 乗務開始 / 視点切替 · <code>C</code> 扉開閉 / EBリセット</li>
+                  <li><strong>キーボード運転：</strong><code>S/↓</code> 加速 · <code>W/↑</code> 制動 · <code>Space</code> N · <code>E</code> 非常EB</li>
+                  <li><strong>扉・保安操作：</strong><code>D</code> 扉開閉（<strong>扉開中は絶対EBロック</strong>） · <code>X</code> EBリセット · <code>H</code> 警笛 · <code>F</code> 駅メロ</li>
+                  <li><strong>視点・ツール：</strong>ドラッグ / <code>←→</code> 360°見回し · <code>V</code> 前面展望 · <code>P</code> 別窓計器 · <code>T</code> 時間停止</li>
+                </ul>
+              </section>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===============================================================
+             共通コンソールフッター（『電車でGO!!』操作ガイドバー ＋ 現在行路ステータス）
+             =============================================================== -->
+        <footer class="dengo-console-footer" id="dengo-footer">
+          <div class="footer-guides">
+            <span><kbd>クリック</kbd>/<kbd>↑↓</kbd> 選択</span>
+            <span><kbd>START</kbd>/<kbd>Enter</kbd> 決定・出発進行</span>
+            <span><kbd>Esc</kbd> 前の画面</span>
+            <span><kbd>SELECT</kbd> マスコン点検</span>
+          </div>
+          <div class="footer-route-summary" id="home-dock-summary">
+            1685H 快速 ｜ 日暮里 4番線発 (0.0 km) ▸ 北千住 ｜ 晴天 · 茜色マジックアワー
+          </div>
+        </footer>
+      </section>
+
+      <!-- 運転中の控えめなミニマルHUD（Tabキーで完全非表示可能） -->
+      <div id="hud-layer" class="hud-layer hidden">
+        <!-- 上部：環境・区間ジャンプ・視点バー -->
+        <header class="hud-topbar">
+          <div class="route-status-bar">
+            <button
+              type="button"
+              id="btn-return-home"
+              class="hud-home-btn"
+              title="運転を中断してホーム画面（条件・マスコン設定）へ戻る"
+            >
+              ◂ ホーム
+            </button>
+            <span class="line-badge" id="hud-line-badge">JJ 快速</span>
+            <span class="section-label" id="hud-zone-label">日暮里駅構内</span>
+          </div>
+
+          <div class="toolbar-controls">
+            <select id="hud-jump-select" aria-label="区間ジャンプ" title="任意の区間へ移動">
+              <option value="" disabled selected>区間移動...</option>
+              <option value="0">日暮里駅 4番線 発車 (0.0 km)</option>
+              <option value="125">日暮里 片渡り分岐・14線コリドー (0.1 km)</option>
+              <option value="220">日暮里〜三河島 大カーブ手前 (0.2 km)</option>
+              <option value="1100">三河島手前・尾竹橋通り立体交差 (1.1 km)</option>
+              <option value="1200">三河島駅 2番線 (1.2 km)</option>
+              <option value="2180">明治通り交差・高架直線 (2.2 km)</option>
+              <option value="2460">南千住ガスタンク・隅田川貨物駅 (2.5 km)</option>
+              <option value="3400">南千住駅 1番線・スカイツリー遠望 (3.4 km)</option>
+              <option value="3780">隅田川橋梁 アプローチ (3.8 km)</option>
+              <option value="4360">千住関屋・京成本線アンダークロス (4.4 km)</option>
+              <option value="4820">北千住駅 2面3線 進入分岐 (4.8 km)</option>
+            </select>
+
+            <select id="hud-atmosphere-select" aria-label="時間帯切替">
+              <option value="magic_hour">茜色マジックアワー</option>
+              <option value="golden_hour">黄金色の夕暮れ</option>
+              <option value="twilight">群青の薄暮</option>
+            </select>
+
+            <button
+              type="button"
+              id="btn-open-ctrl-hud"
+              class="hud-tool-btn"
+              title="『電車でGO!』コントローラー設定・入力モニター・初期調整"
+            >
+              マスコン設定
+            </button>
+
+            <button type="button" id="btn-toggle-weather" class="hud-tool-btn" title="天候切替 (R)">
+              天候: 晴 (R)
+            </button>
+            <button type="button" id="btn-toggle-wiper" class="hud-tool-btn" title="ワイパー動作切替 (Y)">
+              ワイパー: OFF
+            </button>
+            <button type="button" id="btn-toggle-beam" class="hud-tool-btn" title="前照灯 ハイビーム/減光 (L)">
+              前照灯: 強
+            </button>
+
+            <button
+              type="button"
+              id="btn-toggle-world"
+              class="hud-tool-btn world-btn"
+              title="時間停止＋自由カメラ (T)"
+            >
+              ザ・ワールド (T)
+            </button>
+            <button type="button" id="btn-toggle-view" class="hud-tool-btn" title="視点切替 (V)">
+              視点: 運転席
+            </button>
+            <button
+              type="button"
+              id="btn-popout-panel"
+              class="hud-tool-btn"
+              title="E531計器パネルを別ウィンドウで開く（前面展望＋SideCar対応） (P)"
+            >
+              別窓計器 (P)
+            </button>
+            <button type="button" id="btn-toggle-mute" class="hud-tool-btn" title="音声ミュート切替 (M)">
+              音: ON
+            </button>
+            <button type="button" id="btn-toggle-hud" class="hud-tool-btn" title="HUD表示切替 (Tab)">
+              計器UI非表示
+            </button>
+          </div>
+        </header>
+
+        <!-- 駅停車・案内トースト（スコアなし・純粋な停止位置と路線案内のみ） -->
+        <div id="status-toast" class="status-toast hidden" role="status" aria-live="polite"></div>
+
+        <!-- 車内自動放送・駅ATOS放送・運転士指差喚呼 字幕ティッカー -->
+        <div id="comms-caption" class="comms-caption hidden" aria-live="polite">
+          <span id="comms-badge" class="comms-badge kind-call">指差喚呼</span>
+          <div class="comms-body">
+            <p id="comms-text-jp" class="comms-jp"></p>
+            <p id="comms-text-en" class="comms-en hidden"></p>
+          </div>
+        </div>
+
+        <!-- ザ・ワールド（時間停止＋スペクテイター）専用ボトムバー -->
+        <div id="the-world-banner" class="the-world-banner hidden" role="status" aria-live="polite">
+          <div class="world-title-row">
+            <span class="world-badge">THE WORLD · 時間停止中</span>
+            <span class="world-speed">移動速度 <strong id="world-speed-text">16</strong> m/s</span>
+          </div>
+          <div class="world-hints">
+            <span><kbd>WASD</kbd> 移動</span>
+            <span><kbd>E</kbd>/<kbd>Space</kbd> 上昇</span>
+            <span><kbd>Q</kbd>/<kbd>C</kbd> 下降</span>
+            <span><kbd>ドラッグ</kbd> 視点回転</span>
+            <span><kbd>ホイール</kbd> 速度変更</span>
+            <span><kbd>Shift</kbd> 高速 · <kbd>Alt</kbd> 微速</span>
+            <span><kbd>T</kbd>/<kbd>Esc</kbd> 解除</span>
+          </div>
+        </div>
+
+        <!-- 下部左右：マウスでも操作できるワンハンドルノッチバー ＆ 最小限デジタル計器 -->
+        <footer class="hud-bottombar" id="hud-bottombar">
+          <div class="mascon-widget" aria-label="ワンハンドルマスコン操作">
+            <div class="mascon-header">
+              <span class="mascon-title">MASCON</span>
+              <span class="mascon-current" id="hud-notch-text">B4</span>
+            </div>
+            <div class="notch-ladder" id="notch-ladder"></div>
+            <div class="cab-quick-actions">
+              <button type="button" id="btn-horn" class="quick-btn" title="警笛 (H / Enter)">警笛</button>
+              <button type="button" id="btn-melody" class="quick-btn" title="駅発車メロディ (F)">発車メロ</button>
+              <button type="button" id="btn-doors" class="quick-btn" title="ドア開閉 (D)">扉閉</button>
+            </div>
+          </div>
+
+          <div class="telemetry-cluster">
+            <div class="tele-block">
+              <span class="tele-label">次停車駅</span>
+              <div class="tele-station-row">
+                <span class="tele-station" id="hud-next-station">三河島</span>
+                <span class="tele-dist" id="hud-next-dist">1,200 m</span>
+              </div>
+              <div class="stop-bar-wrap" id="stop-bar-wrap">
+                <div class="stop-bar-target"></div>
+                <div class="stop-bar-marker" id="stop-bar-marker"></div>
+              </div>
+            </div>
+
+            <div class="tele-divider"></div>
+
+            <div class="tele-block speed-block">
+              <div class="speed-main">
+                <span class="speed-num" id="hud-speed">0.0</span>
+                <span class="speed-unit">km/h</span>
+              </div>
+              <div class="sub-metrics">
+                <span>制限 <strong id="hud-limit">55</strong></span>
+                <span>BC <strong id="hud-bc">195</strong> kPa</span>
+                <span>勾配 <strong id="hud-grade">0.0</strong>‰</span>
+              </div>
+            </div>
+          </div>
+        </footer>
+      </div>
+
+      <!-- HUD完全非表示時の復帰ヒント -->
+      <button type="button" id="btn-restore-hud" class="restore-hud-btn hidden" title="HUDを再表示 (Tab)">
+        HUD表示 (Tab)
+      </button>
+
+      <!-- 『電車でGO!』専用コントローラー（JC-PS101USV / USBマスコン）設定・リアルタイムモニター・初期調整モーダル -->
+      <section
+        id="controller-modal"
+        class="ctrl-modal-backdrop hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ctrl-modal-title"
+      >
+        <div class="ctrl-modal-card">
+          <header class="ctrl-modal-header">
+            <div>
+              <p class="ctrl-modal-kicker">DENSHA DE GO! CONTROLLER · ELECOM JC-PS101USV · MAC USB-C HUB</p>
+              <h2 id="ctrl-modal-title">『電車でGO!』コントローラー設定 ＆ 動作確認モニター</h2>
+            </div>
+            <button type="button" id="btn-close-ctrl-modal" class="ctrl-close-btn" title="閉じる (Esc)">
+              閉じる
+            </button>
+          </header>
+
+          <!-- 1. 接続ステータス ＆ 変換機プロファイル -->
+          <div class="ctrl-section">
+            <div class="ctrl-conn-row">
+              <div id="ctrl-modal-status" class="ctrl-conn-status">
+                未検出 — コントローラー→JC-PS101USV→USBハブ→Macを接続し、A / B / START のいずれかを押してください
+              </div>
+              <div class="ctrl-conn-actions">
+                <button
+                  type="button"
+                  id="btn-ctrl-reset-zone"
+                  class="ctrl-action-btn"
+                  title="物理ハンドルを N に置いた状態で押すと N/P4 判定を N 側へリセットします"
+                >
+                  N位置に基準補正
+                </button>
+                <button type="button" id="btn-ctrl-sync-now" class="ctrl-action-btn">
+                  ハンドル位置を再同期
+                </button>
+                <button type="button" id="btn-ctrl-webhid" class="ctrl-action-btn">
+                  WebHID 直接接続 (Chrome用)
+                </button>
+              </div>
+            </div>
+
+            <div class="ctrl-select-grid">
+              <label class="ctrl-field">
+                <span>変換アダプタ / 入力プロファイル</span>
+                <select id="ctrl-profile-select"></select>
+              </label>
+              <label class="ctrl-field">
+                <span>ブレーキ段数モード（ワンハンドル / 2ハンドル）</span>
+                <select id="ctrl-brake-curve-select"></select>
+              </label>
+            </div>
+          </div>
+
+          <!-- 2. リアルタイム入力モニター（ハンドル15段 ＆ 5ボタン点灯テスト） -->
+          <div class="ctrl-section">
+            <div class="ctrl-section-head">
+              <span class="ctrl-section-title">リアルタイム入力モニター（ハンドルを動かして各段の認識を確認できます）</span>
+              <span id="ctrl-live-notch-badge" class="ctrl-live-badge">---</span>
+            </div>
+            <div id="ctrl-live-notches" class="ctrl-notch-strip"></div>
+            <div class="ctrl-btn-lamps" id="ctrl-live-buttons">
+              <span class="ctrl-lamp" data-lamp="a">A (□)</span>
+              <span class="ctrl-lamp" data-lamp="b">B (×)</span>
+              <span class="ctrl-lamp" data-lamp="c">C (○)</span>
+              <span class="ctrl-lamp" data-lamp="select">SELECT</span>
+              <span class="ctrl-lamp" data-lamp="start">START</span>
+            </div>
+            <div id="ctrl-raw-debug" class="ctrl-raw-debug">
+              Raw Buttons: [] ｜ Axes: [] ｜ Brake4bit: -- ｜ Mascon3bit: --
+            </div>
+          </div>
+
+          <!-- 3. 実機キャリブレーション（初期調整ウィザード） -->
+          <div class="ctrl-section">
+            <div class="ctrl-section-head">
+              <span class="ctrl-section-title">かんたん実機学習（万一ノッチやボタン番号がズレる場合のみ実行）</span>
+            </div>
+            <div id="ctrl-cal-idle" class="ctrl-cal-row">
+              <button type="button" id="btn-cal-notches" class="ctrl-action-btn accent">
+                ハンドル全15段を実機学習
+              </button>
+              <button type="button" id="btn-cal-buttons" class="ctrl-action-btn">
+                ボタン5種 (A/B/C/SEL/START) を学習
+              </button>
+              <button type="button" id="btn-cal-reset" class="ctrl-action-btn subtle">
+                学習データをリセット
+              </button>
+            </div>
+            <div id="ctrl-cal-wizard" class="ctrl-cal-wizard hidden">
+              <p id="ctrl-cal-prompt" class="ctrl-cal-prompt"></p>
+              <div class="ctrl-cal-wiz-btns">
+                <button type="button" id="btn-cal-capture" class="ctrl-action-btn accent">
+                  この位置を記録 (Enter)
+                </button>
+                <button type="button" id="btn-cal-cancel" class="ctrl-action-btn subtle">
+                  キャンセル
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. 各ボタンの機能割り当て -->
+          <div class="ctrl-section">
+            <div class="ctrl-section-head">
+              <span class="ctrl-section-title">ボタン機能割り当て（自動保存）</span>
+            </div>
+            <div class="ctrl-remap-grid" id="ctrl-remap-grid">
+              <label class="ctrl-remap-row">
+                <span class="ctrl-btn-tag">A ボタン (□)</span>
+                <select data-ctrl-btn="a"></select>
+              </label>
+              <label class="ctrl-remap-row">
+                <span class="ctrl-btn-tag">B ボタン (×)</span>
+                <select data-ctrl-btn="b"></select>
+              </label>
+              <label class="ctrl-remap-row">
+                <span class="ctrl-btn-tag">C ボタン (○)</span>
+                <select data-ctrl-btn="c"></select>
+              </label>
+              <label class="ctrl-remap-row">
+                <span class="ctrl-btn-tag">SELECT</span>
+                <select data-ctrl-btn="select"></select>
+              </label>
+              <label class="ctrl-remap-row">
+                <span class="ctrl-btn-tag">START</span>
+                <select data-ctrl-btn="start"></select>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+  </body>
+</html>
