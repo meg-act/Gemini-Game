@@ -33,6 +33,11 @@ const btnRestoreHud = document.getElementById('btn-restore-hud');
 const statusToast = document.getElementById('status-toast');
 const commsCaption = document.getElementById('comms-caption');
 
+const homeJjBadge = document.getElementById('home-jj-badge');
+const homeTrainDesignation = document.getElementById('home-train-designation');
+const homeTabs = document.getElementById('home-tabs');
+const homeCamSelect = document.getElementById('home-cam-select');
+const btnHomeZen = document.getElementById('btn-home-zen');
 const startCtrlBadge = document.getElementById('start-ctrl-badge');
 const btnOpenCtrlStart = document.getElementById('btn-open-ctrl-start');
 const btnOpenCtrlHud = document.getElementById('btn-open-ctrl-hud');
@@ -42,8 +47,17 @@ const homeLiveNotchBadge = document.getElementById('home-live-notch-badge');
 const homeLiveNotches = document.getElementById('home-live-notches');
 const homeLiveButtons = document.getElementById('home-live-buttons');
 const startStationSelect = document.getElementById('start-station-select');
+const routeTagNippori = document.getElementById('route-tag-nippori');
 const routeTagMikawashima = document.getElementById('route-tag-mikawashima');
 const routeTagMinamisenju = document.getElementById('route-tag-minamisenju');
+const homeRouteBrief = document.getElementById('home-route-brief');
+const homeSceneCaptionText = document.getElementById('home-scene-caption-text');
+const btnDockMascon = document.getElementById('btn-dock-mascon');
+const homeDockNotch = document.getElementById('home-dock-notch');
+const homeDockSummary = document.getElementById('home-dock-summary');
+const btnPreviewHorn = document.getElementById('btn-preview-horn');
+const btnPreviewBuzzer = document.getElementById('btn-preview-buzzer');
+const btnPreviewAts = document.getElementById('btn-preview-ats');
 const btnReturnHome = document.getElementById('btn-return-home');
 
 const controllerModal = document.getElementById('controller-modal');
@@ -139,6 +153,10 @@ const scenery = new ScenerySystem(scene, route, textures);
 
 atmosphere.onPresetChange((preset) => {
   scenery.setWindowGlowMultiplier(preset.windowGlowMultiplier);
+  document.querySelectorAll('#time-select .seg-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.preset === preset.id);
+  });
+  if (typeof syncHomeSummary === 'function') syncHomeSummary();
 });
 scenery.setWindowGlowMultiplier(atmosphere.currentPreset.windowGlowMultiplier);
 
@@ -178,6 +196,7 @@ function syncWeatherAndLightButtons() {
   document.querySelectorAll('#weather-select .seg-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.weather === (isRain ? 'rain' : 'clear'));
   });
+  if (typeof syncHomeSummary === 'function') syncHomeSummary();
 }
 
 function applyWeatherMode(mode, { silentToast = false } = {}) {
@@ -288,23 +307,163 @@ window.addEventListener('drop', (e) => {
   }
 });
 
+// --- ホーム画面：タブ・車両鑑賞モード・3Dショーケースカメラ状態 ---
+let activeHomeTab = 'route';
+let homeCamMode = 'hero';
+let isHomeZenMode = false;
+let homeZenBlend = 0;
+let homeLookYaw = 0;
+let homeLookPitch = 0;
+
+function setHomeTab(tabId) {
+  activeHomeTab = tabId || 'route';
+  if (homeTabs) {
+    homeTabs.querySelectorAll('[data-home-tab]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.homeTab === activeHomeTab);
+    });
+  }
+  document.querySelectorAll('#home-drawer [data-home-pane]').forEach((pane) => {
+    pane.classList.toggle('hidden', pane.dataset.homePane !== activeHomeTab);
+  });
+}
+
+function setHomeZenMode(active) {
+  isHomeZenMode = Boolean(active);
+  startOverlay.classList.toggle('zen-mode', isHomeZenMode);
+  if (btnHomeZen) {
+    btnHomeZen.classList.toggle('active', isHomeZenMode);
+    btnHomeZen.textContent = isHomeZenMode ? 'メニュー表示' : '車両鑑賞';
+  }
+}
+
+if (homeTabs) {
+  homeTabs.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-home-tab]');
+    if (!btn) return;
+    if (isHomeZenMode) setHomeZenMode(false);
+    setHomeTab(btn.dataset.homeTab);
+  });
+}
+
+if (btnDockMascon) {
+  btnDockMascon.addEventListener('click', () => {
+    if (isHomeZenMode) setHomeZenMode(false);
+    setHomeTab('controller');
+  });
+}
+
+if (btnHomeZen) {
+  btnHomeZen.addEventListener('click', () => {
+    setHomeZenMode(!isHomeZenMode);
+    btnHomeZen.blur();
+  });
+}
+
+if (homeCamSelect) {
+  homeCamSelect.addEventListener('change', (e) => {
+    homeCamMode = e.target.value || 'hero';
+    homeLookYaw = 0;
+    homeLookPitch = 0;
+    cabView.resetLookOffset();
+    syncHomeSummary();
+    e.target.blur();
+  });
+}
+
+const HOME_STATION_META = {
+  nippori: {
+    code: 'JJ02',
+    name: '日暮里',
+    track: '4番線',
+    km: '0.0 km',
+  },
+  mikawashima: {
+    code: 'JJ03',
+    name: '三河島',
+    track: '1番線',
+    km: '1.2 km',
+  },
+  minamisenju: {
+    code: 'JJ04',
+    name: '南千住',
+    track: '1番線',
+    km: '3.4 km',
+  },
+};
+
+const HOME_TIME_SHORT = {
+  magic_hour: '茜色マジックアワー',
+  golden_hour: '黄金色の夕暮れ',
+  twilight: '群青の薄暮',
+};
+
+function syncHomeSummary() {
+  const isSpecial = physics.serviceType === 'special_rapid';
+  const stMeta = HOME_STATION_META[selectedStartStationId] || HOME_STATION_META.nippori;
+  const weatherLabel = atmosphere.weatherMode === 'rain' ? '雨天・湿潤レール' : '晴天';
+  const timeLabel = HOME_TIME_SHORT[atmosphere.currentPreset?.id] || '茜色マジックアワー';
+
+  if (homeJjBadge) {
+    homeJjBadge.classList.toggle('special', isSpecial);
+  }
+  if (homeTrainDesignation) {
+    homeTrainDesignation.textContent = isSpecial
+      ? '3187M 常磐線 特別快速 土浦行 · E531系0番台 K401編成 (10両)'
+      : '1685H 常磐線（快速）取手行 · E531系0番台 K401編成 (10両)';
+  }
+  if (homeDockSummary) {
+    const svcTitle = isSpecial ? '3187M 特別快速' : '1685H 快速';
+    homeDockSummary.textContent = `${svcTitle} ｜ ${stMeta.name} ${stMeta.track}発 (${stMeta.km}) ▸ 北千住 ｜ ${weatherLabel} · ${timeLabel}`;
+  }
+  if (homeSceneCaptionText) {
+    if (homeCamMode === 'greencar') {
+      homeSceneCaptionText.textContent = `LIVE 3D · ${stMeta.code} ${stMeta.name}駅 · 4・5号車 サロE531形 2階建てグリーン車`;
+    } else if (homeCamMode === 'corridor') {
+      homeSceneCaptionText.textContent =
+        'LIVE 3D · 日暮里 14線並走鉄道コリドー（東北新幹線・山手・京浜東北・宇都宮・常磐・京成）';
+    } else if (homeCamMode === 'sumida') {
+      homeSceneCaptionText.textContent =
+        'LIVE 3D · 隅田川橋梁（鋼下路ワーレントラス・水面夕景反射 · 4.0 km地点）';
+    } else if (homeCamMode === 'cab_preview') {
+      homeSceneCaptionText.textContent =
+        'LIVE 3D · クハE531 運転台インテリア（ドラッグで360°見回し可能）';
+    } else {
+      homeSceneCaptionText.textContent = `LIVE 3D · ${stMeta.code} ${stMeta.name}駅 ${stMeta.track} · E531系0番台 K401編成（ドラッグで視点微調整）`;
+    }
+  }
+}
+
 function syncHomeRouteDiagram() {
   const isSpecial = physics.serviceType === 'special_rapid';
+  if (routeTagNippori) {
+    routeTagNippori.textContent = selectedStartStationId === 'nippori' ? '始発' : '既発';
+  }
   if (routeTagMikawashima) {
-    routeTagMikawashima.textContent = isSpecial ? '通過' : selectedStartStationId === 'mikawashima' ? '始発' : '停車';
+    routeTagMikawashima.textContent = isSpecial
+      ? '通過'
+      : selectedStartStationId === 'mikawashima'
+        ? '始発'
+        : selectedStartDistance > 1200
+          ? '既発'
+          : '停車';
   }
   if (routeTagMinamisenju) {
-    routeTagMinamisenju.textContent = isSpecial ? '通過' : selectedStartStationId === 'minamisenju' ? '始発' : '停車';
+    routeTagMinamisenju.textContent = isSpecial
+      ? '通過'
+      : selectedStartStationId === 'minamisenju'
+        ? '始発'
+        : '停車';
   }
-  document.querySelectorAll('.home-route-bar .route-node').forEach((node) => {
+
+  document.querySelectorAll('#start-station-select [data-route-st]').forEach((node) => {
     const stId = node.dataset.routeSt;
-    node.classList.toggle('active-origin', stId === selectedStartStationId);
     const isPassed =
       (isSpecial && (stId === 'mikawashima' || stId === 'minamisenju')) ||
       (selectedStartDistance >= 1200 && stId === 'nippori') ||
       (selectedStartDistance >= 3400 && stId === 'mikawashima');
     node.classList.toggle('passed-station', isPassed && stId !== selectedStartStationId);
   });
+
   if (startStationSelect) {
     startStationSelect.querySelectorAll('[data-start-dist]').forEach((b) => {
       const dist = Number(b.dataset.startDist);
@@ -312,12 +471,32 @@ function syncHomeRouteDiagram() {
       b.classList.toggle('active', dist === selectedStartDistance);
     });
   }
+
+  if (homeRouteBrief) {
+    if (isSpecial) {
+      homeRouteBrief.textContent =
+        '【3187M 特別快速】日暮里4番線発車後、三河島・南千住の両駅を通過して北千住1番線へ直行します。R300大カーブ(60 km/h)通過後は高架直線95 km/h・隅田川橋梁85 km/h・北千住進入45 km/hの連続パターン照査に注意。';
+    } else if (selectedStartStationId === 'mikawashima') {
+      homeRouteBrief.textContent =
+        '【1685H 快速・三河島発】高架1番線を発車後、75 km/h制限を抜けると路線最高95 km/hのロングレール直線区間へ入ります。左手奥の隅田川貨物駅・ガスタンク群を望みつつ南千住1番線(3.4 km)へ。';
+    } else if (selectedStartStationId === 'minamisenju') {
+      homeRouteBrief.textContent =
+        '【1685H 快速・南千住発】1番線発車後まもなく隅田川橋梁(鋼ワーレントラス・制限85 km/h)を渡り、京成線を跨いで千住関屋カーブ(75 km/h)から終着・北千住1番線(進入45 km/h・終端防護照査)へ進入します。';
+    } else {
+      homeRouteBrief.textContent =
+        '【1685H 快速・日暮里発】4番線発車直後に片渡り分岐(55 km/h)と半径300mの三河島大カーブ(60 km/h)が連続します。ATS-Pパターン接近に注意し、1.2 km先の三河島1番線を目指します。';
+    }
+  }
+
+  syncHomeSummary();
 }
 
 document.getElementById('service-select').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-service]');
   if (!btn) return;
-  document.querySelectorAll('#service-select .seg-btn').forEach((b) => b.classList.remove('active'));
+  document
+    .querySelectorAll('#service-select [data-service]')
+    .forEach((b) => b.classList.remove('active'));
   btn.classList.add('active');
 
   const svc = btn.dataset.service;
@@ -339,6 +518,12 @@ if (startStationSelect) {
     if (!btn || btn.disabled) return;
     selectedStartDistance = Number(btn.dataset.startDist) || 0;
     selectedStartStationId = btn.dataset.stId || 'nippori';
+    homeLookYaw = 0;
+    homeLookPitch = 0;
+    if (homeCamMode === 'corridor' || homeCamMode === 'sumida') {
+      homeCamMode = 'hero';
+      if (homeCamSelect) homeCamSelect.value = 'hero';
+    }
     if (!isDrivingStarted) {
       physics.reset(selectedStartDistance);
       announcements.reset(selectedStartDistance);
@@ -357,6 +542,7 @@ document.getElementById('time-select').addEventListener('click', (e) => {
   const preset = btn.dataset.preset;
   atmosphere.applyPreset(preset);
   hudAtmosphereSelect.value = preset;
+  syncHomeSummary();
 });
 
 const weatherSelectEl = document.getElementById('weather-select');
@@ -365,19 +551,39 @@ if (weatherSelectEl) {
     const btn = e.target.closest('[data-weather]');
     if (!btn) return;
     applyWeatherMode(btn.dataset.weather, { silentToast: true });
+    syncHomeSummary();
   });
 }
+
+btnPreviewHorn?.addEventListener('click', () => {
+  sound.init();
+  sound.playHorn('air');
+});
+btnPreviewBuzzer?.addEventListener('click', () => {
+  sound.init();
+  sound.playConductorBuzzer();
+});
+btnPreviewAts?.addEventListener('click', () => {
+  sound.init();
+  sound.playAtsChimePair();
+});
 
 function startDrivingSession() {
   if (isDrivingStarted) return;
   isDrivingStarted = true;
   sound.init();
 
+  // ホーム画面の3D外観ショーケースカメラから一人称運転席マウントへ確実に復帰
+  cabView.eyeHolder.add(camera);
+  camera.position.set(0, 0, 0);
+  camera.rotation.set(0, 0, 0);
+  cabView.setSpectatorMode(false);
+  cabView.resetLookOffset();
+
   // ホーム画面でのテスト入力に影響されないよう、選択された発車駅で車両物理・放送をクリーン初期化
   physics.reset(selectedStartDistance);
   announcements.reset(selectedStartDistance);
   wasMovingSinceStop = false;
-  cabView.resetLookOffset();
   sound.stopDepartureMelody();
   sound.setAtsChimeActive(false);
   sound.setEbBuzzerActive(false);
@@ -405,7 +611,7 @@ function startDrivingSession() {
 
   const stLabels = {
     0: '日暮里駅 4番線',
-    1200: '三河島駅 2番線',
+    1200: '三河島駅 1番線',
     3400: '南千住駅 1番線',
   };
   const stLabel = stLabels[selectedStartDistance] || '日暮里駅 4番線';
@@ -427,6 +633,8 @@ function returnToHomeScreen() {
   isDrivingStarted = false;
   isZeroNotchLocked = false;
   wasMovingSinceStop = false;
+  homeLookYaw = 0;
+  homeLookPitch = 0;
   heldKeys.clear();
 
   sound.stopDepartureMelody();
@@ -448,6 +656,7 @@ function returnToHomeScreen() {
   cabView.resetLookOffset();
   syncNotchHud();
   syncDoorButton();
+  syncHomeSummary();
   broadcastCockpitTelemetry(null, true);
 
   hudLayer.classList.add('hidden');
@@ -1495,6 +1704,11 @@ function syncControllerBadges(diag) {
     }
   }
 
+  if (homeDockNotch) {
+    homeDockNotch.classList.toggle('connected', diag.connected);
+    homeDockNotch.textContent = diag.connected ? notchStr : '未接続';
+  }
+
   if (btnOpenCtrlHud) {
     btnOpenCtrlHud.classList.toggle('ctrl-connected', diag.connected);
     btnOpenCtrlHud.textContent = diag.connected ? `マスコン: ${notchStr}` : 'マスコン設定';
@@ -1505,6 +1719,10 @@ function syncHomeTestBench(diag) {
   if (isDrivingStarted) return;
   if (homeLiveNotchBadge) {
     homeLiveNotchBadge.textContent = diag.confirmedNotchId || '---';
+  }
+  if (homeDockNotch) {
+    homeDockNotch.classList.toggle('connected', diag.connected);
+    homeDockNotch.textContent = diag.connected ? diag.confirmedNotchId || '---' : '未接続';
   }
   const activeIdx =
     diag.confirmedNotchIndex !== null ? diag.confirmedNotchIndex : diag.rawNotchIndex;
@@ -1745,6 +1963,11 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (!isDrivingStarted) {
+    if (e.code === 'Escape' && isHomeZenMode) {
+      e.preventDefault();
+      setHomeZenMode(false);
+      return;
+    }
     if (
       e.code === 'Enter' &&
       !(e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON'))
@@ -2004,6 +2227,9 @@ window.addEventListener('pointermove', (e) => {
   if (isTheWorldActive) {
     specYaw -= dx * 0.0032;
     specPitch = THREE.MathUtils.clamp(specPitch - dy * 0.0032, -1.52, 1.52);
+  } else if (!isDrivingStarted && homeCamMode !== 'cab_preview') {
+    homeLookYaw = THREE.MathUtils.clamp(homeLookYaw - dx * 0.0028, -0.68, 0.68);
+    homeLookPitch = THREE.MathUtils.clamp(homeLookPitch - dy * 0.0024, -0.32, 0.36);
   } else {
     cabView.addLookOffset(-dx * 0.0032, -dy * 0.0030);
   }
@@ -2016,6 +2242,9 @@ window.addEventListener('pointerup', () => {
 canvas.addEventListener('dblclick', () => {
   if (isTheWorldActive) {
     specPitch = 0;
+  } else if (!isDrivingStarted && homeCamMode !== 'cab_preview') {
+    homeLookYaw = 0;
+    homeLookPitch = 0;
   } else {
     cabView.resetLookOffset();
   }
@@ -2046,6 +2275,96 @@ window.addEventListener('resize', () => {
 // --- メインシミュレーション＆レンダリングループ ---
 const clock = new THREE.Clock();
 let isRenderPaused = false;
+const _homeCamPos = new THREE.Vector3();
+const _homeLookTarget = new THREE.Vector3();
+const _homeRightA = new THREE.Vector3();
+const _homeRightB = new THREE.Vector3();
+const _homeAtmoPos = new THREE.Vector3();
+
+function updateHomeShowcaseCamera(elapsed, rawDt) {
+  const targetZen = isHomeZenMode ? 1.0 : 0.0;
+  homeZenBlend = THREE.MathUtils.lerp(homeZenBlend, targetZen, Math.min(1.0, rawDt * 7.5));
+
+  if (homeCamMode === 'cab_preview') {
+    if (camera.parent !== cabView.eyeHolder) {
+      cabView.eyeHolder.add(camera);
+      camera.position.set(0, 0, 0);
+    }
+    if (cabView.isSpectator) {
+      cabView.setSpectatorMode(false);
+    }
+    return;
+  }
+
+  // 外観ショーケース視点：カメラをワールド直下へ配置し、クハE531外装を含む10両フル編成を画面右側62%のオープンスペースへ展開！
+  if (camera.parent !== scene) {
+    scene.add(camera);
+  }
+  if (!cabView.isSpectator) {
+    cabView.setSpectatorMode(true);
+  }
+
+  let camD = selectedStartDistance + 14.5;
+  let camLat = -5.4;
+  let camY = 2.25;
+  let lookD = selectedStartDistance - 3.5;
+  let lookLat = THREE.MathUtils.lerp(4.2, 0.8, homeZenBlend);
+  let lookY = 2.05;
+
+  if (homeCamMode === 'greencar') {
+    // 4・5号車 サロE531形（2階建てグリーン車）を島式ホーム点字ブロック内側のクリアな位置から鑑賞！
+    camD = selectedStartDistance - 55.5 + Math.sin(elapsed * 0.16) * 0.65;
+    camLat = 2.82;
+    camY = 2.18;
+    lookD = selectedStartDistance - 82.0;
+    lookLat = THREE.MathUtils.lerp(2.15, 0.95, homeZenBlend);
+    lookY = 2.32;
+  } else if (homeCamMode === 'corridor') {
+    // 日暮里北端上空から全14線並走コリドー・新幹線地下抗口・京成高架駅を一望！
+    camD = 58.0 + Math.sin(elapsed * 0.14) * 1.1;
+    camLat = -15.5;
+    camY = 13.4;
+    lookD = -18.0;
+    lookLat = THREE.MathUtils.lerp(6.8, -2.2, homeZenBlend);
+    lookY = 2.25;
+  } else if (homeCamMode === 'sumida') {
+    camD = 3952.0 + Math.sin(elapsed * 0.15) * 1.0;
+    camLat = -10.5;
+    camY = 4.55;
+    lookD = 4048.0;
+    lookLat = THREE.MathUtils.lerp(-14.5, -2.5, homeZenBlend);
+    lookY = 4.35;
+  } else {
+    camD = selectedStartDistance + 14.5 + Math.sin(elapsed * 0.18) * 0.65;
+    camLat = -5.4;
+    camY = 2.25;
+    lookD = selectedStartDistance - 3.5;
+    lookLat = THREE.MathUtils.lerp(4.2, 0.8, homeZenBlend);
+    lookY = 2.05;
+  }
+
+  const fCam = route.getFrameAt(camD);
+  const fLook = route.getFrameAt(lookD);
+  _homeRightA.crossVectors(fCam.tangent, _specWorldUp).normalize();
+  _homeRightB.crossVectors(fLook.tangent, _specWorldUp).normalize();
+
+  _homeCamPos
+    .copy(fCam.position)
+    .addScaledVector(_homeRightA, camLat)
+    .addScaledVector(_specWorldUp, camY);
+  _homeLookTarget
+    .copy(fLook.position)
+    .addScaledVector(_homeRightB, lookLat)
+    .addScaledVector(_specWorldUp, lookY);
+
+  camera.position.copy(_homeCamPos);
+  camera.up.set(0, 1, 0);
+  camera.lookAt(_homeLookTarget);
+  if (Math.abs(homeLookYaw) > 1e-5 || Math.abs(homeLookPitch) > 1e-5) {
+    camera.rotateOnWorldAxis(_specWorldUp, homeLookYaw);
+    camera.rotateX(homeLookPitch);
+  }
+}
 
 function updateSpectatorCamera(dt) {
   camera.rotation.order = 'YXZ';
@@ -2095,15 +2414,21 @@ function stepFrame({ skipRender = false, fixedDt = null } = {}) {
     return;
   }
 
-  // ホーム画面表示中：自列車の物理・ノッチは完全停止したまま、背景の3D夕景・対向車・道路交通のみ静かに描画！
+  // ホーム画面表示中：自列車の物理・ノッチは完全停止したまま、E531系10両編成＆夕景ショーケースカメラを描画！
   if (!isDrivingStarted) {
     const homeD = selectedStartDistance;
+    const sceneryFocusD =
+      homeCamMode === 'sumida'
+        ? 4000
+        : homeCamMode === 'greencar'
+          ? homeD - 68
+          : homeD;
     const homeFrame = route.getFrameAt(homeD);
     const homeZone = route.getTrackZoneAt(homeD);
     const nextStop = physics.getNextScheduledStop();
     const speedLimitObj = route.getSpeedLimitAt(homeD);
-    trackSystem.updateSignals(homeD, nextStop ? nextStop.stopDistance : null);
-    scenery.update(rawDt, elapsed, homeD, () => {}, 0);
+    trackSystem.updateSignals(sceneryFocusD, nextStop ? nextStop.stopDistance : null);
+    scenery.update(rawDt, elapsed, sceneryFocusD, () => {}, 0);
     cabView.update(rawDt, elapsed, {
       distance: homeD,
       speedMps: 0,
@@ -2129,8 +2454,11 @@ function stepFrame({ skipRender = false, fixedDt = null } = {}) {
       nextStopName: nextStop ? nextStop.nameKanji : '北千住',
       remainingMeters: nextStop ? nextStop.stopDistance - homeD : 0,
     });
+    updateHomeShowcaseCamera(elapsed, rawDt);
+    scene.updateMatrixWorld(true);
+    camera.getWorldPosition(_homeAtmoPos);
     broadcastCockpitTelemetry(null);
-    atmosphere.update(cabView.trainRoot.position, elapsed);
+    atmosphere.update(_homeAtmoPos, elapsed);
     if (!skipRender) atmosphere.render();
     return;
   }
@@ -2562,6 +2890,17 @@ window.__sim = {
     dengo.resetCalibration();
     renderCalibrationWizardUi();
     return dengo.getDiagnostics();
+  },
+  getCameraDebug() {
+    return {
+      cameraInEyeHolder: camera.parent === cabView.eyeHolder,
+      cameraInScene: camera.parent === scene,
+      isSpectator: cabView.isSpectator,
+      car1ExteriorVisible: Boolean(cabView.playerCars?.[0]?.visible),
+      cabInteriorVisible: Boolean(cabView.cabInterior?.visible),
+      homeCamMode,
+      isHomeZenMode,
+    };
   },
 };
 

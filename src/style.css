@@ -54,190 +54,524 @@ body {
   display: none !important;
 }
 
-/* ホーム画面（2カラム運転準備＆リアルタイムマスコン動作確認ベンチ） */
-.overlay-backdrop {
+/* =========================================================================
+   ホーム画面：JR東日本 運行管理＆3D車両ショーケース スプリットロビー
+   ========================================================================= */
+.home-screen {
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 18px;
-  overflow-y: auto;
-  background: radial-gradient(circle at 50% 42%, rgba(9, 13, 19, 0.42), rgba(6, 9, 14, 0.82));
   z-index: 20;
-  transition: opacity 0.38s ease;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(7, 10, 15, 0.86) 0%,
+    rgba(7, 10, 15, 0.64) 36%,
+    rgba(7, 10, 15, 0.08) 64%,
+    rgba(7, 10, 15, 0.22) 100%
+  );
+  transition: background 0.3s ease;
 }
 
-.home-shell {
-  width: min(1040px, 100%);
-  max-height: calc(100vh - 36px);
+.home-screen.zen-mode {
+  background: linear-gradient(
+    180deg,
+    rgba(7, 10, 15, 0.55) 0%,
+    rgba(7, 10, 15, 0.0) 18%,
+    rgba(7, 10, 15, 0.0) 84%,
+    rgba(7, 10, 15, 0.65) 100%
+  );
+}
+
+/* 上部：JR東日本 駅名標スタイル・トップバー */
+.home-topbar {
+  pointer-events: auto;
+  background: rgba(10, 14, 20, 0.9);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.home-topbar-inner {
+  min-height: 58px;
+  padding: 8px 22px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.home-jr-stripe {
+  height: 3px;
+  width: 100%;
+  background: linear-gradient(
+    90deg,
+    var(--joban-emerald) 0%,
+    var(--joban-emerald) 68%,
+    var(--joban-blue) 68%,
+    var(--joban-blue) 100%
+  );
+}
+
+.home-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.jj-square-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 3.5px solid var(--joban-emerald);
+  color: #10151c;
+  font-family: var(--font-sans);
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: border-color 0.2s ease;
+}
+
+.jj-square-badge.special {
+  border-color: var(--joban-blue);
+}
+
+.home-brand-titles h1 {
+  font-size: 1.08rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.home-brand-sub {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  letter-spacing: 0.02em;
+}
+
+/* 中央ナビゲーションタブ */
+.home-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.home-tab {
+  height: 32px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.home-tab:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.home-tab.active {
+  background: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+}
+
+/* 右側カメラ・鑑賞ツール */
+.home-view-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.home-view-tools select,
+.home-zen-btn {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(20, 26, 35, 0.85);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.77rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-view-tools select option {
+  background: #121720;
+  color: #f2f5f8;
+}
+
+.home-zen-btn.active {
+  background: rgba(0, 168, 89, 0.28);
+  border-color: rgba(46, 224, 138, 0.72);
+  color: #caffdf;
+}
+
+/* ステージ領域 */
+.home-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 16px 22px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  overflow: hidden;
+}
+
+.home-drawer {
+  pointer-events: auto;
+  width: min(468px, 100%);
+  max-height: 100%;
   overflow-y: auto;
-  background: rgba(11, 15, 22, 0.9);
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: rgba(11, 15, 22, 0.86);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 16px;
-  padding: 22px 26px;
-  box-shadow: 0 32px 72px rgba(0, 0, 0, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.55);
+  transition: transform 0.28s ease, opacity 0.24s ease;
+}
+
+.home-screen.zen-mode .home-drawer {
+  opacity: 0;
+  transform: translateX(-24px);
+  pointer-events: none;
+}
+
+.home-pane {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
-.home-header {
+.pane-block {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.pane-label-row {
+  display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
 }
 
-.route-kicker {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.14em;
-  color: var(--joban-emerald);
-  margin-bottom: 3px;
-}
-
-.home-title-block h1 {
-  font-size: clamp(1.38rem, 2.5vw, 1.75rem);
+.pane-label {
+  font-size: 0.74rem;
   font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-  color: var(--text-primary);
-}
-
-.home-ctrl-pill {
-  padding: 7px 13px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.13);
   color: var(--text-secondary);
-  font-size: 0.76rem;
-  font-weight: 500;
+  letter-spacing: 0.03em;
 }
 
-.home-ctrl-pill.connected {
-  background: rgba(0, 168, 89, 0.22);
-  border-color: rgba(46, 224, 138, 0.68);
-  color: #bcffde;
-  font-weight: 600;
+.pane-subhint {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  color: var(--text-muted);
 }
 
-/* 路線ビジュアルバー */
-.home-route-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 10px 16px;
-  border-radius: 11px;
+/* 列車種別プレート */
+.service-plates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.service-plate {
+  padding: 10px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
   background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-}
-
-.route-node {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 7px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  transition: opacity 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+  gap: 10px;
+  text-align: left;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
 }
 
-.route-node.active-origin {
-  background: rgba(0, 168, 89, 0.22);
-  border-color: rgba(46, 224, 138, 0.72);
+.service-plate:hover {
+  background: rgba(255, 255, 255, 0.08);
 }
 
-.route-node.passed-station {
-  opacity: 0.48;
+.service-plate.active[data-service='rapid'] {
+  background: rgba(0, 168, 89, 0.18);
+  border-color: rgba(34, 212, 126, 0.7);
+}
+
+.service-plate.active[data-service='special_rapid'] {
+  background: rgba(0, 114, 188, 0.22);
+  border-color: rgba(74, 174, 245, 0.75);
+}
+
+.plate-badge {
+  flex-shrink: 0;
+  padding: 3px 7px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.plate-badge.rapid {
+  background: var(--joban-emerald);
+}
+
+.plate-badge.special {
+  background: var(--joban-blue);
+}
+
+.plate-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.plate-meta strong {
+  font-size: 0.83rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.plate-meta small {
+  font-size: 0.69rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 縦型 乗務員行路表（スタフ）＆発車駅セレクタ */
+.staff-timetable {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-left: 4px;
+}
+
+.staff-timetable::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: 18px;
+  bottom: 18px;
+  width: 3px;
+  border-radius: 2px;
+  background: rgba(0, 168, 89, 0.55);
+  pointer-events: none;
+}
+
+.staff-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 11px 8px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.staff-row:not(.terminal-row):hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.staff-row.active {
+  background: rgba(0, 168, 89, 0.18);
+  border-color: rgba(46, 224, 138, 0.68);
+}
+
+.staff-row.passed-station {
+  opacity: 0.44;
+}
+
+.staff-row:disabled {
+  cursor: not-allowed;
+}
+
+.staff-row.terminal-row {
+  cursor: default;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.staff-spine-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #141a22;
+  border: 2.5px solid var(--joban-emerald);
+  flex-shrink: 0;
+  z-index: 1;
+}
+
+.staff-row.active .staff-spine-dot {
+  background: #46df94;
+  border-color: #ffffff;
+}
+
+.staff-row.passed-station .staff-spine-dot {
+  border-color: #5b6776;
 }
 
 .st-code {
   font-family: var(--font-mono);
   font-size: 0.68rem;
   font-weight: 700;
-  padding: 1px 5px;
+  padding: 2px 5px;
   border-radius: 4px;
-  background: var(--joban-emerald);
+  background: rgba(0, 168, 89, 0.85);
   color: #ffffff;
+  flex-shrink: 0;
 }
 
-.route-node.passed-station .st-code {
+.staff-row.passed-station .st-code {
   background: #4e5a68;
 }
 
-.st-name {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: var(--text-primary);
+.staff-st-main {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
-.st-stop-tag {
+.staff-st-main strong {
+  font-size: 0.86rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.staff-st-main small {
   font-size: 0.68rem;
   color: var(--text-secondary);
 }
 
-.route-track-line {
-  flex: 1 1 24px;
-  height: 3px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, rgba(0, 168, 89, 0.75), rgba(0, 168, 89, 0.45));
-  position: relative;
+.staff-km {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  flex-shrink: 0;
 }
 
-.route-track-line.bridge {
-  background: linear-gradient(90deg, rgba(56, 164, 232, 0.75), rgba(0, 168, 89, 0.75));
+.staff-stop-pill {
+  min-width: 44px;
+  text-align: center;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+  flex-shrink: 0;
 }
 
-.bridge-tag {
-  position: absolute;
-  top: -15px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 0.64rem;
-  color: #8fd0ff;
-  white-space: nowrap;
+.staff-row.active .staff-stop-pill {
+  background: var(--joban-emerald);
+  color: #ffffff;
 }
 
-/* 2カラムグリッド */
-.home-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+.staff-stop-pill.terminal {
+  background: rgba(0, 114, 188, 0.35);
+  color: #cde8ff;
 }
 
-.home-card {
-  padding: 15px 17px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+.crew-brief-box {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 0.75rem;
+  line-height: 1.48;
+  color: var(--text-secondary);
+}
+
+/* 車両諸元スペック表 */
+.spec-table {
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.24);
+  overflow: hidden;
 }
 
-.home-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.spec-row {
+  display: grid;
+  grid-template-columns: 118px 1fr;
   gap: 8px;
+  padding: 7px 10px;
+  font-size: 0.74rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-.home-card-title {
-  font-size: 0.86rem;
-  font-weight: 700;
+.spec-row:last-child {
+  border-bottom: none;
+}
+
+.spec-row dt {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.spec-row dd {
   color: var(--text-primary);
-  letter-spacing: 0.02em;
+  font-weight: 500;
+}
+
+/* マスコン点検・音源タブ補助 */
+.home-ctrl-pill {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  line-height: 1.35;
+}
+
+.home-ctrl-pill.connected {
+  background: rgba(0, 168, 89, 0.2);
+  border-color: rgba(46, 224, 138, 0.65);
+  color: #bcffde;
+  font-weight: 600;
 }
 
 .home-bench-hint {
-  font-size: 0.75rem;
-  line-height: 1.42;
+  font-size: 0.74rem;
+  line-height: 1.45;
   color: var(--text-secondary);
 }
 
@@ -245,26 +579,27 @@ body {
   color: #c6ffe2;
 }
 
-.home-ctrl-actions {
+.home-ctrl-actions,
+.sound-preview-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 7px;
 }
 
-.home-ctrl-actions .ctrl-action-btn {
+.home-ctrl-actions .ctrl-action-btn,
+.sound-preview-row .ctrl-action-btn {
   flex: 1 1 auto;
 }
 
 .home-key-guide {
-  margin-top: auto;
-  padding: 9px 11px;
+  padding: 10px 12px;
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.26);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.07);
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 0.73rem;
+  gap: 6px;
+  font-size: 0.74rem;
   color: var(--text-secondary);
 }
 
@@ -272,13 +607,99 @@ body {
   color: #ffb8ab;
 }
 
-.config-label {
-  display: block;
-  font-size: 0.74rem;
-  font-weight: 600;
+/* 右下：ライブ3Dショーケースキャプション */
+.home-showcase-caption {
+  align-self: flex-end;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  background: rgba(10, 14, 20, 0.68);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: #dce4ee;
+}
+
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--joban-emerald);
+}
+
+/* 下部常駐：乗務準備＆出区ドック */
+.home-dock {
+  pointer-events: auto;
+  min-height: 64px;
+  padding: 10px 22px;
+  background: rgba(10, 14, 20, 0.92);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.home-dock-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.home-dock-mascon {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.home-dock-mascon:hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.dock-mascon-label {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.dock-mascon-val {
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  font-weight: 700;
   color: var(--text-secondary);
-  margin-bottom: 5px;
-  letter-spacing: 0.02em;
+}
+
+.dock-mascon-val.connected {
+  color: #9effcc;
+}
+
+.home-dock-summary {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.home-dock-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .seg-buttons {
@@ -314,11 +735,6 @@ body {
   font-weight: 600;
 }
 
-.seg-btn:disabled {
-  opacity: 0.38;
-  cursor: not-allowed;
-}
-
 .key-item kbd {
   display: inline-block;
   padding: 1px 5px;
@@ -331,44 +747,35 @@ body {
   margin-right: 2px;
 }
 
-.home-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
 .home-secondary-btn {
-  flex: 0 0 auto;
-  min-height: 44px;
-  padding: 0 18px;
-  border-radius: 9px;
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.18);
   background: rgba(255, 255, 255, 0.07);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
   transition: background 0.16s ease;
 }
 
 .home-secondary-btn:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.15);
 }
 
 .primary-drive-btn {
-  flex: 1 1 320px;
-  min-height: 44px;
-  padding: 11px 22px;
+  height: 42px;
+  padding: 0 22px;
   background: var(--joban-emerald);
   border: none;
-  border-radius: 9px;
+  border-radius: 8px;
   color: #ffffff;
   font-family: var(--font-sans);
-  font-size: 0.96rem;
+  font-size: 0.9rem;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   cursor: pointer;
   transition: filter 0.18s ease, transform 0.12s ease;
 }
@@ -398,12 +805,15 @@ body {
   background: rgba(255, 255, 255, 0.18);
 }
 
-@media (max-width: 860px) {
-  .home-grid {
-    grid-template-columns: 1fr;
+@media (max-width: 920px) {
+  .home-stage {
+    flex-direction: column;
   }
-  .home-route-bar {
-    overflow-x: auto;
+  .home-drawer {
+    width: 100%;
+  }
+  .home-showcase-caption {
+    display: none;
   }
 }
 
@@ -1214,16 +1624,6 @@ body {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 5px;
-}
-
-#start-station-select {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-#start-station-select .seg-btn {
-  padding: 5px 6px;
-  font-size: 0.75rem;
 }
 
 .ctrl-lamp {
