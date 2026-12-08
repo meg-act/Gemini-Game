@@ -11,6 +11,8 @@ import {
   LANDMARKS,
   SPEED_LIMITS,
   STATIONS,
+  LOCAL_PASSING_STATIONS,
+  isOnAnyRiverBridge,
 } from './routeData.js';
 import {
   createSpeedSignTexture,
@@ -246,6 +248,17 @@ export class TrackSystem {
     });
   }
 
+  _getMatsudoCrossoverFrame(d) {
+    return this._buildCrossoverFrame(d, 15295, 15385, (xD) => {
+      const down = this.route.getFrameAt(xD);
+      const horizRight = new THREE.Vector3().crossVectors(down.tangent, WORLD_UP).normalize();
+      const t = (xD - 15295) / (15385 - 15295);
+      const s = t * t * (3 - 2 * t);
+      const upOff = this.route.getUpTrackOffset(xD);
+      return down.position.clone().addScaledVector(horizRight, THREE.MathUtils.lerp(upOff, 9.6, s));
+    });
+  }
+
   _getTohokuOkuCrossoverFrame(d) {
     return this._buildCrossoverFrame(d, 118, 192, (xD) => {
       const t = (xD - 118) / (192 - 118);
@@ -275,7 +288,7 @@ export class TrackSystem {
       for (let i = 0; i < count; i++) {
         const d = Math.min(dEnd, dStart + i * stepLen);
         const { center, right, up } = frameGetter(d);
-        const onBridge = d >= LANDMARKS.sumidaBridgeStart && d <= LANDMARKS.sumidaBridgeEnd;
+        const onBridge = isOnAnyRiverBridge(d);
         const bridgeScaleY = onBridge ? 0.35 : 1.0;
 
         for (let p = 0; p < 4; p++) {
@@ -305,7 +318,7 @@ export class TrackSystem {
       }
     };
 
-    // 分岐器区間全面の連続バラストエプロン（本線↔渡り線↔隣接線の間を隙間なくバラスト敷設）
+    // 分岐器区間全面の連続バラストエプロン
     const appendTurnoutBallastApron = (dStart, dEnd, stepLen, spanCallback) => {
       const count = Math.floor((dEnd - dStart) / stepLen) + 1;
       const baseV = ballastPos.length / 3;
@@ -365,6 +378,30 @@ export class TrackSystem {
       }
     );
 
+    // 3A-2. 松戸 2番線（中線・待避線）バラスト (15260m .. 15880m) ＆ 渡り線
+    appendBallastRibbon(
+      LANDMARKS.matsudoTurnoutStart,
+      LANDMARKS.matsudoTurnoutEnd,
+      2.5,
+      (d) => {
+        const down = this.route.getFrameAt(d);
+        const horizRight = new THREE.Vector3().crossVectors(down.tangent, WORLD_UP).normalize();
+        const midOff = this.route.getMatsudoMiddleTrackOffset(d) ?? 9.6;
+        return {
+          center: down.position.clone().addScaledVector(horizRight, midOff),
+          right: horizRight,
+          up: WORLD_UP,
+        };
+      }
+    );
+    appendBallastRibbon(15295, 15385, 2.0, (d) => this._getMatsudoCrossoverFrame(d));
+    appendTurnoutBallastApron(15285, 15435, 2.5, (d) => {
+      const down = this.route.getFrameAt(d);
+      const horizRight = new THREE.Vector3().crossVectors(down.tangent, WORLD_UP).normalize();
+      const upOff = this.route.getUpTrackOffset(d);
+      return { origin: down.position, right: horizRight, leftX: -1.35, rightX: upOff + 1.35 };
+    });
+
     // 3B. 日暮里駅発車直後 常磐線片渡り分岐バラスト＆全面道床 (d = 90m .. 174m)
     appendBallastRibbon(95, 168, 1.8, (d) => this._getNipporiJobanCrossoverFrame(d));
     appendTurnoutBallastApron(88, 176, 2.0, (d) => {
@@ -390,11 +427,19 @@ export class TrackSystem {
       return { origin: pt.position, right: pt.right, leftX: -14.1, rightX: -7.1 };
     });
 
-    // 4. 日暮里メガコリドー 在来線8線すべて（東北本線・高崎線・尾久回送線 4線 ＋ 京浜東北・山手方向別複々線 4線）
+    // 4. 日暮里メガコリドー 在来線8線すべて
     for (const latOff of NIPPORI_SURFACE_TRACKS) {
       appendBallastRibbon(-235, 430, 3.5, (d) => {
         const pt = this.route.getNipporiParallelPoint(d, latOff);
         return { center: pt.position, right: pt.right, up: WORLD_UP };
+      });
+    }
+
+    // 4B. 常磐緩行線（各駅停車 JL：千代田線地下抗口 d=6420m ▸ 綾瀬・亀有・金町 ▸ 金町オーバークロス跨線橋 ▸ 江戸川橋梁 ▸ 松戸 d=16010m）複線バラスト！
+    for (const trackIdx of [0, 1]) {
+      appendBallastRibbon(6420, maxD - 5, 3.2, (d) => {
+        const pt = this.route.getJobanLocalTrackPoint(d, trackIdx);
+        return { center: pt.position, right: pt.right, up: pt.up };
       });
     }
 
@@ -419,7 +464,6 @@ export class TrackSystem {
     this.group.add(ballastMesh);
 
     // 5. 高架コンクリート床版・掘割路盤
-    // ※日暮里の東北新幹線U字擁壁アプローチ(x = -19.6m .. -29.0m)を塞がないよう東側路盤と西側路盤を正確に分離！
     const viaPos = [];
     const viaUv = [];
     const viaIdx = [];
@@ -466,12 +510,12 @@ export class TrackSystem {
       }
     };
 
-    // 5A. 常磐線本線（日暮里 d<115m では東北本線4線 [-19.4m] まで一体路盤）
+    // 5A. 常磐線（快速）本線路盤
     appendSlabRibbon(minD, maxD, 4.0, (d) => {
       const down = this.route.getFrameAt(d);
       const upOffset = this.route.getUpTrackOffset(d);
       const horizRight = new THREE.Vector3().crossVectors(down.tangent, WORLD_UP).normalize();
-      const onBridge = d >= LANDMARKS.sumidaBridgeStart && d <= LANDMARKS.sumidaBridgeEnd;
+      const onBridge = isOnAnyRiverBridge(d);
       const inNippori = d < 115;
 
       let leftExtend = inNippori ? -19.4 : -3.35;
@@ -480,7 +524,7 @@ export class TrackSystem {
       for (const st of STATIONS) {
         if (d >= st.platformStart - 12 && d <= st.platformEnd + 12) {
           if (st.platformSide === 'left') leftExtend = Math.min(leftExtend, -8.8);
-          if (st.hasCenterSiding) rightExtend = Math.max(rightExtend, upOffset + 3.6);
+          if (st.hasCenterSiding) rightExtend = Math.max(rightExtend, upOffset + 3.8);
         }
       }
 
@@ -523,7 +567,7 @@ export class TrackSystem {
       };
     });
 
-    // 5D. 東北新幹線 スラブ軌道コンクリート道床（地下抗口 d=15m -> 急勾配U字アプローチ -> 高架橋 d=460m）
+    // 5D. 東北新幹線 スラブ軌道コンクリート道床 (d = 15m .. 460m)
     appendSlabRibbon(15, 460, 4.0, (d) => {
       const shRef = this.route.getNipporiShinkansenPoint(d, -24.3);
       return {
@@ -534,6 +578,25 @@ export class TrackSystem {
         wallLeftH: 0.02,
         wallRightH: 0.02,
         slabBottom: -0.75,
+      };
+    });
+
+    // 5E. 常磐緩行線（各駅停車）高架床版 ＆ 金町オーバークロス立体交差コンクリート箱桁橋！(d = 6415m .. 16010m)
+    appendSlabRibbon(6415, maxD - 5, 4.5, (d) => {
+      const p0 = this.route.getJobanLocalTrackPoint(d, 0);
+      const p1 = this.route.getJobanLocalTrackPoint(d, 1);
+      const onBridge = isOnAnyRiverBridge(d);
+      const onFlyover = d >= 12080 && d <= 12920;
+      const midOrigin = p0.position.clone().add(p1.position).multiplyScalar(0.5);
+      const halfSpan = p0.position.distanceTo(p1.position) * 0.5 + 2.55;
+      return {
+        origin: midOrigin,
+        right: p0.right,
+        leftExtend: -halfSpan,
+        rightExtend: halfSpan,
+        wallLeftH: onBridge ? 0.14 : onFlyover ? 1.15 : 0.88,
+        wallRightH: onBridge ? 0.14 : onFlyover ? 1.15 : 0.62,
+        slabBottom: onBridge ? -0.90 : onFlyover ? -1.45 : -1.55,
       };
     });
 
@@ -558,7 +621,7 @@ export class TrackSystem {
   }
 
   /**
-   * 2層PBR立体レール（本線複線＋北千住2番線中線＋渡り線＋日暮里在来線8線＋東北新幹線1435mm標準軌2線！）
+   * 2層PBR立体レール（本線複線＋北千住・松戸2番線中線＋渡り線＋常磐緩行線複線＋日暮里在来線8線＋東北新幹線2線！）
    */
   _buildRails() {
     const minD = ROUTE_START_BUFFER;
@@ -676,13 +739,31 @@ export class TrackSystem {
       }
     );
 
+    // 3B. 松戸駅 2番線（中線・待避線 15260m .. 15880m）＆ 渡り線 (15295m .. 15385m)
+    addRailPairFromCallback(
+      LANDMARKS.matsudoTurnoutStart,
+      LANDMARKS.matsudoTurnoutEnd,
+      1.8,
+      (d) => {
+        const down = this.route.getFrameAt(d);
+        const horizRight = new THREE.Vector3().crossVectors(down.tangent, WORLD_UP).normalize();
+        const midOff = this.route.getMatsudoMiddleTrackOffset(d) ?? 9.6;
+        return {
+          position: down.position.clone().addScaledVector(horizRight, midOff),
+          right: horizRight,
+          up: WORLD_UP,
+        };
+      }
+    );
+    addRailPairFromCallback(15295, 15385, 1.8, (d) => this._getMatsudoCrossoverFrame(d));
+
     // 4. 北千住構内 上り3番線 ↔ 中線2番線 渡り線分岐レール (4845m .. 4935m)
     addRailPairFromCallback(4845, 4935, 1.8, (d) => this._getKitaSenjuCrossoverFrame(d));
 
     // 5. 日暮里駅構内 常磐線渡り線レール (d = 95m .. 168m)
     addRailPairFromCallback(95, 168, 1.8, (d) => this._getNipporiJobanCrossoverFrame(d));
 
-    // 6. 日暮里駅 西側並走8線すべて（東北本線・高崎線・尾久回送線 4線 ＋ 京浜東北・山手方向別複々線 4線）
+    // 6. 日暮里駅 西側並走8線すべて
     for (const latOff of NIPPORI_SURFACE_TRACKS) {
       addRailPairFromCallback(-235, 430, 3.0, (d) => {
         const pt = this.route.getNipporiParallelPoint(d, latOff);
@@ -693,7 +774,7 @@ export class TrackSystem {
     // 7. 東北本線↔尾久回送線 渡り線分岐器レール (d = 118m .. 192m)
     addRailPairFromCallback(118, 192, 2.0, (d) => this._getTohokuOkuCrossoverFrame(d));
 
-    // 8. 東北・上越・北陸新幹線（1,435mm 標準軌 2線：第1上野トンネル抗口 d=16m -> 急勾配アプローチ -> 高架橋 d=460m）
+    // 8. 東北・上越・北陸新幹線（1,435mm 標準軌 2線）
     for (const shLat of NIPPORI_SHINKANSEN_TRACKS) {
       addRailPairFromCallback(
         16,
@@ -705,6 +786,14 @@ export class TrackSystem {
         },
         shinkansenHalfGauge
       );
+    }
+
+    // 9. 常磐緩行線（各駅停車 JL）複線レール（千代田線地下抗口 d=6420m ▸ 金町立体交差 ▸ 松戸 d=16010m）
+    for (const trackIdx of [0, 1]) {
+      addRailPairFromCallback(6420, maxD - 5, 2.8, (d) => {
+        const pt = this.route.getJobanLocalTrackPoint(d, trackIdx);
+        return { position: pt.position, right: pt.right, up: pt.up };
+      });
     }
 
     const crownGeo = new THREE.BufferGeometry();
@@ -739,7 +828,7 @@ export class TrackSystem {
   }
 
   /**
-   * PC枕木・スラブ軌道締結ブロックの InstancedMesh（本線＋北千住中線＋日暮里在来線8線＋東北新幹線2線）
+   * PC枕木・スラブ軌道締結ブロックの InstancedMesh（本線＋北千住/松戸中線＋常磐緩行線複線＋日暮里在来線8線＋東北新幹線2線）
    */
   _buildSleepers() {
     const spacing = 0.65;
@@ -749,6 +838,11 @@ export class TrackSystem {
     const midCount = Math.floor(
       (LANDMARKS.kitasenjuTurnoutEnd - LANDMARKS.kitasenjuTurnoutStart) / spacing
     );
+    const matsudoMidCount = Math.floor(
+      (LANDMARKS.matsudoTurnoutEnd - LANDMARKS.matsudoTurnoutStart) / spacing
+    );
+    const localStep = 1.05;
+    const localPerTrack = Math.floor((maxD - 5 - 6420) / localStep);
     const nipStep = 0.85;
     const nipParallelPerTrack = Math.floor((390 - -225) / nipStep);
     const shinkansenStep = 0.95;
@@ -757,6 +851,7 @@ export class TrackSystem {
     const crossoverDefs = [
       { dStart: 95, dEnd: 168, fn: (d) => this._getNipporiJobanCrossoverFrame(d), withClips: true },
       { dStart: 4845, dEnd: 4935, fn: (d) => this._getKitaSenjuCrossoverFrame(d), withClips: true },
+      { dStart: 15295, dEnd: 15385, fn: (d) => this._getMatsudoCrossoverFrame(d), withClips: true },
       { dStart: 118, dEnd: 192, fn: (d) => this._getTohokuOkuCrossoverFrame(d), withClips: false },
     ];
     let crossSleeperTotal = 0;
@@ -770,6 +865,8 @@ export class TrackSystem {
     const totalInstances =
       perMainTrack * 2 +
       midCount +
+      matsudoMidCount +
+      localPerTrack * 2 +
       crossSleeperTotal +
       nipParallelPerTrack * NIPPORI_SURFACE_TRACKS.length +
       shinkansenPerTrack * NIPPORI_SHINKANSEN_TRACKS.length;
@@ -793,7 +890,7 @@ export class TrackSystem {
     const clipInst = new THREE.InstancedMesh(
       clipGeo,
       clipMat,
-      (perMainTrack * 2 + midCount) * 2 + crossClipTotal
+      (perMainTrack * 2 + midCount + matsudoMidCount) * 2 + crossClipTotal
     );
 
     const dummy = new THREE.Object3D();
@@ -855,6 +952,45 @@ export class TrackSystem {
       }
     }
 
+    // 松戸 2番線（中線）枕木
+    for (let i = 0; i < matsudoMidCount; i++) {
+      const d = LANDMARKS.matsudoTurnoutStart + i * spacing;
+      const down = this.route.getFrameAt(d);
+      const horizRight = new THREE.Vector3().crossVectors(down.tangent, WORLD_UP).normalize();
+      const midOff = this.route.getMatsudoMiddleTrackOffset(d) ?? 9.6;
+      const center = down.position.clone().addScaledVector(horizRight, midOff);
+
+      basis.makeBasis(horizRight, WORLD_UP, down.tangent.clone().negate());
+      dummy.quaternion.setFromRotationMatrix(basis);
+      dummy.scale.set(1, 1, 1);
+      dummy.position.copy(center).addScaledVector(WORLD_UP, -0.185);
+      dummy.updateMatrix();
+      sleeperInst.setMatrixAt(sIdx++, dummy.matrix);
+
+      for (const sign of [-1, 1]) {
+        dummy.position
+          .copy(center)
+          .addScaledVector(horizRight, sign * halfGauge)
+          .addScaledVector(WORLD_UP, -0.135);
+        dummy.updateMatrix();
+        clipInst.setMatrixAt(cIdx++, dummy.matrix);
+      }
+    }
+
+    // 常磐緩行線（各駅停車 JL）複線PC枕木
+    for (const trackIdx of [0, 1]) {
+      for (let i = 0; i < localPerTrack; i++) {
+        const d = 6420 + i * localStep;
+        const pt = this.route.getJobanLocalTrackPoint(d, trackIdx);
+        basis.makeBasis(pt.right, pt.up, pt.tangent.clone().negate());
+        dummy.quaternion.setFromRotationMatrix(basis);
+        dummy.scale.set(1, 1, 1);
+        dummy.position.copy(pt.position).addScaledVector(pt.up, -0.185);
+        dummy.updateMatrix();
+        sleeperInst.setMatrixAt(sIdx++, dummy.matrix);
+      }
+    }
+
     // 日暮里並走8線（東北本線4線 ＋ 京浜東北・山手線4線）すべてのPC枕木
     for (const latOff of NIPPORI_SURFACE_TRACKS) {
       for (let i = 0; i < nipParallelPerTrack; i++) {
@@ -869,7 +1005,7 @@ export class TrackSystem {
       }
     }
 
-    // 東北新幹線 スラブ軌道プレート (1,435mm 標準軌幅に合わせて横1.16倍スケール)
+    // 東北新幹線 スラブ軌道プレート
     for (const shLat of NIPPORI_SHINKANSEN_TRACKS) {
       for (let i = 0; i < shinkansenPerTrack; i++) {
         const d = 20 + i * shinkansenStep;
@@ -883,7 +1019,7 @@ export class TrackSystem {
       }
     }
 
-    // 日暮里片渡り分岐・北千住渡り線・東北↔尾久渡り線のPC分岐枕木＆締結装置
+    // 日暮里・北千住・松戸・東北↔尾久渡り線のPC分岐枕木＆締結装置
     for (const cDef of crossoverDefs) {
       const n = Math.floor((cDef.dEnd - cDef.dStart) / crossStep) + 1;
       for (let i = 0; i < n; i++) {
@@ -924,15 +1060,19 @@ export class TrackSystem {
   _buildCatenarySystem() {
     const mastSpacing = 44.0;
     const minD = -200;
-    const maxD = 5460;
+    const maxD = ROUTE_END_BUFFER - 40;
     const mastDistances = [];
     for (let d = minD; d <= maxD; d += mastSpacing) {
       mastDistances.push(d);
     }
 
-    const validMasts = mastDistances.filter(
-      (d) => d < LANDMARKS.sumidaBridgeStart - 4 || d > LANDMARKS.sumidaBridgeEnd + 4
-    );
+    const validMasts = mastDistances.filter((d) => !isOnAnyRiverBridge(d, 4));
+
+    const localMastAll = [];
+    for (let d = 6460; d <= maxD; d += 48.0) {
+      localMastAll.push(d);
+    }
+    const localValidMasts = localMastAll.filter((d) => !isOnAnyRiverBridge(d, 4));
 
     const nipCorridorMasts = [];
     for (let d = -200; d <= 396; d += 44) nipCorridorMasts.push(d);
@@ -958,11 +1098,25 @@ export class TrackSystem {
     const regBracketGeo = createRegistrationBracketGeo();
     const feederInsGeo = new THREE.CylinderGeometry(0.075, 0.085, 0.36, 8);
 
-    const maxPoles = validMasts.length * 2 + nipCorridorMasts.length * 4 + shinkansenMasts.length * 2 + 16;
-    const maxBeams = validMasts.length + nipCorridorMasts.length * 2 + shinkansenMasts.length + 16;
+    const maxPoles =
+      validMasts.length * 2 +
+      localValidMasts.length * 2 +
+      nipCorridorMasts.length * 4 +
+      shinkansenMasts.length * 2 +
+      32;
+    const maxBeams =
+      validMasts.length +
+      localValidMasts.length +
+      nipCorridorMasts.length * 2 +
+      shinkansenMasts.length +
+      32;
     const maxBrackets =
-      validMasts.length * 3 + nipCorridorMasts.length * 8 + shinkansenMasts.length * 2 + 32;
-    const maxFeederIns = validMasts.length * 2 + 16;
+      validMasts.length * 3 +
+      localValidMasts.length * 2 +
+      nipCorridorMasts.length * 8 +
+      shinkansenMasts.length * 2 +
+      64;
+    const maxFeederIns = validMasts.length * 2 + 32;
 
     const poleInst = new THREE.InstancedMesh(poleGeo, steelMat, maxPoles);
     const beamInst = new THREE.InstancedMesh(beamGeo, steelMat, maxBeams);
@@ -980,7 +1134,7 @@ export class TrackSystem {
     let rIdx = 0;
     let fIdx = 0;
 
-    // 1. 常磐線本線（＋北千住中線）のH形鋼架線柱＆ワーレントラスビーム＆曲引きブラケット
+    // 1. 常磐線快速本線（＋北千住・松戸2番線中線）のH形鋼架線柱＆ワーレントラスビーム＆曲引きブラケット
     for (let m = 0; m < validMasts.length; m++) {
       const d = validMasts[m];
       const down = this.route.getFrameAt(d);
@@ -1028,10 +1182,12 @@ export class TrackSystem {
       dummy.updateMatrix();
       beamInst.setMatrixAt(bIdx++, dummy.matrix);
 
-      // 各線路直上の曲引き可動ブラケット（ジグザグ偏位に合わせて左右交互向き！）
+      // 各線路直上の曲引き可動ブラケット
       const trackCenters = [0, upOffset];
       const midSiding = this.route.getKitaSenjuMiddleTrackOffset(d);
       if (midSiding !== null) trackCenters.push(midSiding);
+      const matsudoMid = this.route.getMatsudoMiddleTrackOffset(d);
+      if (matsudoMid !== null) trackCenters.push(matsudoMid);
 
       const flipSign = m % 2 === 0 ? 1 : -1;
       for (const tx of trackCenters) {
@@ -1041,6 +1197,45 @@ export class TrackSystem {
           .copy(down.position)
           .addScaledVector(horizRight, tx)
           .addScaledVector(WORLD_UP, 6.12);
+        dummy.updateMatrix();
+        regInst.setMatrixAt(rIdx++, dummy.matrix);
+      }
+    }
+
+    // 1B. 常磐緩行線（各駅停車 JL：複々線区間 ＆ 金町立体交差跨線橋 ＆ 松戸側）専用門型架線柱
+    for (let m = 0; m < localValidMasts.length; m++) {
+      const d = localValidMasts[m];
+      const p0 = this.route.getJobanLocalTrackPoint(d, 0);
+      const p1 = this.route.getJobanLocalTrackPoint(d, 1);
+      const midPos = p0.position.clone().add(p1.position).multiplyScalar(0.5);
+      const halfTrackSep = p0.position.distanceTo(p1.position) * 0.5;
+      const poleHalf = halfTrackSep + 2.35;
+
+      basis.makeBasis(p0.right, WORLD_UP, p0.tangent.clone().negate());
+      const rotQ = new THREE.Quaternion().setFromRotationMatrix(basis);
+
+      for (const sx of [-poleHalf, poleHalf]) {
+        dummy.quaternion.copy(rotQ);
+        dummy.scale.set(0.92, 0.94, 0.92);
+        dummy.position
+          .copy(midPos)
+          .addScaledVector(p0.right, sx)
+          .addScaledVector(WORLD_UP, 3.05);
+        dummy.updateMatrix();
+        poleInst.setMatrixAt(pIdx++, dummy.matrix);
+      }
+
+      dummy.quaternion.copy(rotQ);
+      dummy.scale.set(poleHalf * 2 + 0.4, 0.95, 0.95);
+      dummy.position.copy(midPos).addScaledVector(WORLD_UP, 6.22);
+      dummy.updateMatrix();
+      beamInst.setMatrixAt(bIdx++, dummy.matrix);
+
+      const flipSign = m % 2 === 0 ? 1 : -1;
+      for (const pt of [p0, p1]) {
+        dummy.quaternion.copy(rotQ);
+        dummy.scale.set(flipSign, 0.94, 1.0);
+        dummy.position.copy(pt.position).addScaledVector(WORLD_UP, 5.92);
         dummy.updateMatrix();
         regInst.setMatrixAt(rIdx++, dummy.matrix);
       }
@@ -1198,12 +1393,12 @@ export class TrackSystem {
       }
     };
 
-    // 高圧き電線・保護線（両側の架線柱頭頂部 y=7.38m をゆるやかな懸垂曲線で結ぶ電線！）
+    // 高圧き電線・保護線
     for (const sideSign of [-1, 1]) {
       for (let m = 0; m < validMasts.length - 1; m++) {
         const d0 = validMasts[m];
         const d1 = validMasts[m + 1];
-        if (d1 - d0 > mastSpacing * 1.6) continue; // 隅田川トラス橋区間はスキップ
+        if (d1 - d0 > mastSpacing * 1.6) continue; // トラス橋区間はスキップ
         let prevF = null;
         for (let s = 0; s <= 6; s++) {
           const t = s / 6;
@@ -1244,6 +1439,27 @@ export class TrackSystem {
       const off = this.route.getKitaSenjuMiddleTrackOffset(d) ?? 4.25;
       return { basePos: down.position.clone().addScaledVector(r, off), right: r };
     });
+
+    const matsudoMidMasts = [];
+    for (let d = 15260; d <= 15880; d += 44) matsudoMidMasts.push(d);
+    addCatenaryWireRun(matsudoMidMasts, (d) => {
+      const down = this.route.getFrameAt(d);
+      const r = new THREE.Vector3().crossVectors(down.tangent, WORLD_UP).normalize();
+      const off = this.route.getMatsudoMiddleTrackOffset(d) ?? 9.6;
+      return { basePos: down.position.clone().addScaledVector(r, off), right: r };
+    });
+
+    for (const trackIdx of [0, 1]) {
+      addCatenaryWireRun(
+        localMastAll,
+        (d) => {
+          const pt = this.route.getJobanLocalTrackPoint(d, trackIdx);
+          return { basePos: pt.position, right: pt.right };
+        },
+        4.98,
+        5.78
+      );
+    }
 
     for (const latOff of NIPPORI_SURFACE_TRACKS) {
       addCatenaryWireRun(nipCorridorMasts, (d) => {
@@ -1292,6 +1508,9 @@ export class TrackSystem {
 
     const signalLocations = [
       38, 480, 920, 1255, 1820, 2450, 3120, 3465, 3910, 4420, 4815, 5242,
+      // 北千住出発 ▸ 荒川橋梁 ▸ 綾瀬・亀有・金町120km/h複々線 ▸ 江戸川橋梁 ▸ 松戸場内・終端
+      5635, 6225, 6880, 7530, 7880, 8550, 9220, 9740, 10090, 10770, 11120,
+      11640, 12020, 12680, 13210, 13740, 14380, 14920, 15320, 15742,
     ];
 
     const poleGeo = new THREE.CylinderGeometry(0.072, 0.085, 4.45, 8);
@@ -1326,7 +1545,6 @@ export class TrackSystem {
       pole.position.y = 2.15;
       sigGroup.add(pole);
 
-      // 点検用作業ステップ台＆手すり枠
       const stepPlat = new THREE.Mesh(stepPlatGeo, postMat);
       stepPlat.position.set(0, 3.28, -0.18);
       sigGroup.add(stepPlat);
@@ -1353,8 +1571,8 @@ export class TrackSystem {
         sigGroup.add(visor);
       }
 
-      // 北千住場内信号機(4815m)：1番線進路表示器「[ 1 ]」＋ 中線2番線用第2場内信号機！
-      if (d === 4815) {
+      // 北千住場内信号機(4815m) ＆ 松戸場内信号機(15320m)：1番線進路表示器「[ 1 ]」＋ 中線2番線用第2場内信号機！
+      if (d === 4815 || d === 15320) {
         const routeBox = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.22), hoodMat);
         routeBox.position.set(0, 3.22, 0.04);
         sigGroup.add(routeBox);
@@ -1384,16 +1602,20 @@ export class TrackSystem {
         yellowMat,
         redMat,
         aspect: 'G',
-        isTerminalEnd: d > 5210,
+        isTerminalEnd: d > 15710,
       });
     }
 
     // ---- 曲線区間の見通しを補う JR東日本「中継信号機（7灯白色ドット円形背板）」 ----
     const repeaterDefs = [
-      { d: 315, parentSignalD: 480 },   // 三河島R300大カーブ前半
-      { d: 760, parentSignalD: 920 },   // 三河島場内中継
-      { d: 3730, parentSignalD: 3910 }, // 隅田川橋梁アプローチ中継
-      { d: 4615, parentSignalD: 4815 }, // 千住関屋カーブ→北千住場内中継
+      { d: 315, parentSignalD: 480 },     // 三河島R300大カーブ前半
+      { d: 760, parentSignalD: 920 },     // 三河島場内中継
+      { d: 3730, parentSignalD: 3910 },   // 隅田川橋梁アプローチ中継
+      { d: 4615, parentSignalD: 4815 },   // 千住関屋カーブ→北千住場内中継
+      { d: 5485, parentSignalD: 5635 },   // 北千住北側カーブ→荒川橋梁手前中継
+      { d: 6680, parentSignalD: 6880 },   // 小菅カーブ→綾瀬手前中継
+      { d: 14180, parentSignalD: 14380 }, // 江戸川渡河後カーブ→松戸車両センター手前中継
+      { d: 15140, parentSignalD: 15320 }, // 松戸場内中継信号機
     ];
     const discGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.08, 18);
     discGeo.rotateX(Math.PI * 0.5);
@@ -1416,7 +1638,6 @@ export class TrackSystem {
       disc.position.set(0, 3.55, 0);
       rg.add(disc);
 
-      // 中央常時点灯ドット ＋ 進行(縦)・制限(斜め45°)・停止(横) の3組マテリアル
       const centerMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.55, 2.3) });
       const gMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.55, 2.3) });
       const yMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.1, 0.1, 0.1) });
@@ -1451,7 +1672,7 @@ export class TrackSystem {
 
     for (const sl of SPEED_LIMITS) {
       if (sl.start < 0) continue;
-      const d = sl.start;
+      const d = isOnAnyRiverBridge(sl.start, 6) ? sl.start - 25 : sl.start;
       const frame = this.route.getFrameAt(d);
       const horizRight = new THREE.Vector3().crossVectors(frame.tangent, WORLD_UP).normalize();
 
@@ -1481,18 +1702,14 @@ export class TrackSystem {
   }
 
   /**
-   * 線路脇インフラ高密度ディテール：
-   * 1. コンクリート製連続ケーブルトラフ（U字溝・蓋目地付き）
-   * 2. 軌道内 ATS-P 地上子（オレンジ/アイボリー車上子対向トランスポンダ箱）
-   * 3. 信号機器箱・中継箱（シルバーグレー筐体＋点検台）
-   * 4. 距離標（キロポスト 2.2k〜7.4k ＋ 200m毎百メートル標）＆ 勾配標（‰腕木標）
-   * 5. 日暮里・北千住 分岐器（ポイント）周りの護輪軌条・NS形電気転轍機・動作桿・開通方向表示器・床板油汚れ
+   * 線路脇インフラ高密度ディテール（ケーブルトラフ・ATS-P地上子・機器箱・上野起点2.0k〜18.0k距離標・勾配標・転轍機）
    */
   _buildTracksideInfrastructure() {
     const dummy = new THREE.Object3D();
     const basis = new THREE.Matrix4();
+    const troughMaxD = ROUTE_END_BUFFER - 60;
 
-    // ---- 1. コンクリート製連続ケーブルトラフ（高架バラスト両脇を走る蓋付き配線ダクト！） ----
+    // ---- 1. コンクリート製連続ケーブルトラフ ----
     {
       const trPos = [];
       const trUv = [];
@@ -1544,10 +1761,12 @@ export class TrackSystem {
           }
         };
 
-        for (let d = -210; d <= 5440; d += step) {
-          const onBridge = d >= LANDMARKS.sumidaBridgeStart - 4 && d <= LANDMARKS.sumidaBridgeEnd + 4;
+        for (let d = -210; d <= troughMaxD; d += step) {
+          const onBridge = isOnAnyRiverBridge(d, 4);
           const inTurnout =
-            (d >= 88 && d <= 176) || (side > 0 && d >= 4835 && d <= 4945);
+            (d >= 88 && d <= 176) ||
+            (side > 0 && d >= 4835 && d <= 4945) ||
+            (side > 0 && d >= 15285 && d <= 15435);
           const blocked = onBridge || inTurnout || isBlockedByPlatform(d, side);
 
           if (!blocked && segStart === null) {
@@ -1557,7 +1776,7 @@ export class TrackSystem {
             segStart = null;
           }
         }
-        if (segStart !== null) flushSegment(segStart, 5440);
+        if (segStart !== null) flushSegment(segStart, troughMaxD);
       }
 
       const troughGeo = new THREE.BufferGeometry();
@@ -1577,15 +1796,14 @@ export class TrackSystem {
       this.group.add(troughMesh);
     }
 
-    // ---- 2. 軌道内 ATS-P 地上子（オレンジ＆白の車上子対向トランスポンダ箱：下り線＆上り線） ----
+    // ---- 2. 軌道内 ATS-P 地上子 ----
     {
       const atsPositions = [];
       const pushPair = (baseD, isUp = false) => {
-        atsPositions.push({ d: baseD, isUp, color: 0xeb6a1e });      // 橙色 ATS-P 情報地上子
-        atsPositions.push({ d: baseD + 3.9, isUp, color: 0xeaeef2 }); // 白色 ATS-P/Ps 地上子
+        atsPositions.push({ d: baseD, isUp, color: 0xeb6a1e });
+        atsPositions.push({ d: baseD + 3.9, isUp, color: 0xeaeef2 });
       };
 
-      // 信号機手前・制限速度手前・各駅停止目標手前に実車通りの配置！
       for (const sig of this.signals) {
         if (sig.distance > -180) {
           pushPair(sig.distance - 165, false);
@@ -1600,8 +1818,7 @@ export class TrackSystem {
         pushPair(st.stopDistance - 75, false);
         pushPair(st.stopDistance - 11, false);
       }
-      // 上り線の地上子も要所に配置して対向線のリアリティ向上
-      for (let ud = 150; ud <= 5100; ud += 380) {
+      for (let ud = 150; ud <= 15600; ud += 420) {
         pushPair(ud, true);
       }
 
@@ -1646,12 +1863,12 @@ export class TrackSystem {
       this.group.add(transInst);
     }
 
-    // ---- 3. 信号機器箱・中継箱（高架橋側壁沿いのシルバーグレー器具箱） ----
+    // ---- 3. 信号機器箱・中継箱 ----
     {
       const relayLocations = [];
       for (const sig of this.signals) relayLocations.push(sig.distance - 5.5);
-      for (let d = -120; d <= 5320; d += 155) {
-        if (d > LANDMARKS.sumidaBridgeStart - 12 && d < LANDMARKS.sumidaBridgeEnd + 12) continue;
+      for (let d = -120; d <= 15820; d += 175) {
+        if (isOnAnyRiverBridge(d, 12)) continue;
         relayLocations.push(d);
       }
 
@@ -1686,6 +1903,7 @@ export class TrackSystem {
       let rCnt = 0;
 
       for (const rd of relayLocations) {
+        if (isOnAnyRiverBridge(rd, 8)) continue;
         let skip = false;
         for (const st of STATIONS) {
           if (rd >= st.platformStart - 6 && rd <= st.platformEnd + 6 && st.platformSide === 'left') {
@@ -1707,9 +1925,8 @@ export class TrackSystem {
       this.group.add(relayInst);
     }
 
-    // ---- 4. 距離標（上野起点 2.0k 〜 7.6k キロポスト＆200m毎の百メートル標）＋ 勾配標 ----
+    // ---- 4. 距離標（上野起点 2.0k 〜 18.0k キロポスト＆200m毎百メートル標：松戸 = 実物通り 17.9k！）＋ 勾配標 ----
     {
-      // 日暮里駅停止目標 (d=0m) が実物の上野起点 2.20km (2,200m) に相当！
       const kmTexCache = new Map();
       const getKmMat = (kmInt, subDigit) => {
         const key = `${kmInt}_${subDigit ?? 'full'}`;
@@ -1723,10 +1940,10 @@ export class TrackSystem {
       const fullPostGeo = new THREE.BoxGeometry(0.22, 0.92, 0.14);
       const subPostGeo = new THREE.BoxGeometry(0.18, 0.62, 0.10);
 
-      for (let uenoMeters = 2000; uenoMeters <= 7600; uenoMeters += 200) {
-        const d = uenoMeters - 2200; // d = -200m .. 5400m
+      for (let uenoMeters = 2000; uenoMeters <= 18100; uenoMeters += 200) {
+        const d = uenoMeters - 2200; // 日暮里 0m = 上野 2.2km ▸ 松戸 15700m = 上野 17.9km！
         if (d < ROUTE_START_BUFFER + 10 || d > ROUTE_END_BUFFER - 10) continue;
-        if (d > LANDMARKS.sumidaBridgeStart && d < LANDMARKS.sumidaBridgeEnd) continue;
+        if (isOnAnyRiverBridge(d, 2)) continue;
 
         let onLeftPlat = false;
         for (const st of STATIONS) {
@@ -1755,7 +1972,7 @@ export class TrackSystem {
         this.group.add(postMesh);
       }
 
-      // 勾配標（実路線縱断勾配の変曲点に設置！）
+      // 勾配標（日暮里〜北千住〜松戸の全縦断勾配変曲点）
       const gradePosts = [
         { d: 82, label: '6.5', slope: 'up' },
         { d: 755, label: 'L', slope: 'level' },
@@ -1765,6 +1982,18 @@ export class TrackSystem {
         { d: 3925, label: 'L', slope: 'level' },
         { d: 4355, label: '11.5', slope: 'down' },
         { d: 4925, label: 'L', slope: 'level' },
+        { d: 5315, label: '16.5', slope: 'up' },
+        { d: 5662, label: 'L', slope: 'level' },
+        { d: 6188, label: '8.5', slope: 'down' },
+        { d: 6655, label: 'L', slope: 'level' },
+        { d: 10485, label: '8.0', slope: 'up' },
+        { d: 11025, label: '7.5', slope: 'down' },
+        { d: 11455, label: 'L', slope: 'level' },
+        { d: 12045, label: '9.0', slope: 'down' },
+        { d: 12845, label: '15.0', slope: 'up' },
+        { d: 13242, label: 'L', slope: 'level' },
+        { d: 13708, label: '12.5', slope: 'down' },
+        { d: 14365, label: 'L', slope: 'level' },
       ];
       const gPoleMat = new THREE.MeshStandardMaterial({ color: 0xf0f2f5, roughness: 0.5 });
       const gPoleGeo = new THREE.BoxGeometry(0.09, 1.55, 0.09);
@@ -1795,7 +2024,7 @@ export class TrackSystem {
       }
     }
 
-    // ---- 5. 日暮里・北千住 分岐器（ポイント）ディテール：護輪軌条・電気転轍機・動作桿・床板油汚れ・開通表示器 ----
+    // ---- 5. 日暮里・北千住・松戸 分岐器（ポイント）ディテール ----
     {
       const switchMachineMat = new THREE.MeshStandardMaterial({
         color: 0x22262b,
@@ -1818,14 +2047,17 @@ export class TrackSystem {
         roughness: 0.44,
       });
       const switchTargetMat = new THREE.MeshBasicMaterial({
-        color: new THREE.Color(0.35, 1.8, 3.2), // 定位開通を示す青白い内照式ダルマ・開通標識！
+        color: new THREE.Color(0.35, 1.8, 3.2),
       });
 
       const turnoutPoints = [
-        { d: 97, lat: 0.0, machineSide: -1 },   // 日暮里 4番線側 トング先端
-        { d: 165, lat: 4.1, machineSide: +1 },  // 日暮里 上り3番線側 合流端
-        { d: 4847, lat: 8.6, machineSide: +1 }, // 北千住 上り本線側 分岐端
-        { d: 4932, lat: 4.25, machineSide: -1 }, // 北千住 2番線中線側 分岐端
+        { d: 97, lat: 0.0, machineSide: -1 },      // 日暮里 4番線側 トング先端
+        { d: 165, lat: 4.1, machineSide: +1 },     // 日暮里 上り3番線側 合流端
+        { d: 4847, lat: 8.6, machineSide: +1 },    // 北千住 上り本線側 分岐端
+        { d: 4932, lat: 4.25, machineSide: -1 },   // 北千住 2番線中線側 分岐端
+        { d: 5255, lat: 0.0, machineSide: -1 },    // 北千住 北側2番線合流端
+        { d: 15298, lat: 0.0, machineSide: -1 },   // 松戸 1・2番線分岐トング先端
+        { d: 15382, lat: 9.6, machineSide: +1 },   // 松戸 2番線中線側 分岐端
       ];
 
       for (const tp of turnoutPoints) {
@@ -1836,20 +2068,17 @@ export class TrackSystem {
         basis.makeBasis(hr, WORLD_UP, f.tangent.clone().negate());
         tg.quaternion.setFromRotationMatrix(basis);
 
-        // トングレール摺動床板の黒い潤滑グリス汚れ
         const greasePatch = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 6.5), greaseMat);
         greasePatch.rotation.x = -Math.PI * 0.5;
         greasePatch.position.set(0, -0.125, -2.5);
         tg.add(greasePatch);
 
-        // 護輪軌条（ガードレール 2本）
         for (const gx of [-0.38, 0.38]) {
           const gr = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.09, 5.2), guardRailMat);
           gr.position.set(gx, -0.045, -3.5);
           tg.add(gr);
         }
 
-        // NS形電気転轍機（ポイントマシン筐体）＋ 銀色の動作桿・鎖錠桿 2本
         const mX = tp.machineSide * 1.42;
         const machine = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.28, 1.05), switchMachineMat);
         machine.position.set(mX, -0.06, 0);
@@ -1861,7 +2090,6 @@ export class TrackSystem {
           tg.add(rod);
         }
 
-        // 開通方向表示器（青白色発光ターゲット）
         const indPost = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.55, 6), switchMachineMat);
         indPost.position.set(tp.machineSide * 1.85, 0.12, 0.4);
         tg.add(indPost);

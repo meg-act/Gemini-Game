@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>JR常磐線 運転シミュレーター | 日暮里〜北千住 (Three.js Photorealistic Cab)</title>
+    <title>JR常磐線 運転シミュレーター | 日暮里〜松戸 15.7km (Three.js Photorealistic Cab)</title>
     <meta
       name="description"
-      content="Three.js PBR・物理大気散乱・Web Audio APIによるJR常磐線（日暮里〜三河島〜南千住〜北千住 5.2km）一人称視点フォトリアル電車運転シミュレーター"
+      content="Three.js PBR・物理大気散乱・Web Audio APIによるJR常磐線（日暮里〜三河島〜南千住〜北千住〜松戸 15.7km・複々線120km/h）一人称視点フォトリアル電車運転シミュレーター"
     />
     <link
       rel="icon"
@@ -66,11 +66,11 @@
                   <span class="logo-kanji">常磐線で</span>
                   <span class="logo-go-badge">GO<i>!!</i></span>
                 </span>
-                <span class="logo-catch">はしろう常磐快速線 ── 日暮里 ▸ 三河島 ▸ 南千住 ▸ 北千住</span>
+                <span class="logo-catch">はしろう常磐快速線 ── 日暮里 ▸ 三河島 ▸ 南千住 ▸ 北千住 ▸ 松戸</span>
               </h1>
 
               <p class="dengo-title-spec" id="home-train-designation">
-                E531系0番台 K401編成 (10両) ／ 実寸 5.2 km 物理・ATS-P再現 ／ 『電車でGO!』専用マスコン対応
+                E531系0番台 K401編成 (10両) ／ 実寸 15.7 km・複々線 120 km/h 再現 ／ 『電車でGO!』専用マスコン対応
               </p>
 
               <div class="dengo-title-cta-group">
@@ -104,6 +104,8 @@
               <option value="greencar">DEMO視点: 2階建てグリーン車</option>
               <option value="corridor">DEMO視点: 日暮里14線コリドー</option>
               <option value="sumida">DEMO視点: 隅田川橋梁・夕景</option>
+              <option value="quadruple">DEMO視点: 綾瀬・複々線＆緩行線並走</option>
+              <option value="kanamachi">DEMO視点: 金町オーバークロス立体交差</option>
               <option value="cab_preview">DEMO視点: 3D運転台インテリア</option>
             </select>
           </div>
@@ -181,8 +183,8 @@
                 <span class="mode-num">02</span>
                 <span class="mode-tag">SCENARIO</span>
                 <span class="mode-body">
-                  <strong>シチュエーション乗務（全5行路）</strong>
-                  <small>特別快速ノンストップや雨天薄暮など実車シチュエーションから選択</small>
+                  <strong>シチュエーション乗務（全6行路）</strong>
+                  <small>北千住発 120km/h複々線・緩行線追抜や特別快速など実車行路を選択</small>
                 </span>
                 <span class="mode-chevron">▸</span>
               </button>
@@ -306,13 +308,13 @@
               </div>
 
               <p class="preview-desc" id="menu-preview-desc">
-                列車種別（快速 1685H／特別快速 3187M）、発車駅（日暮里・三河島・南千住）、夕景プリセット、晴雨粘着条件を自由に組み合わせて乗務を開始します。
+                列車種別（快速 1685H／特別快速 3187M）、発車駅（日暮里・三河島・南千住・北千住）、夕景プリセット、晴雨粘着条件を自由に組み合わせて乗務を開始します。
               </p>
 
               <div class="preview-current-box">
                 <span class="preview-box-label">現在の設定行路</span>
                 <strong id="menu-current-summary">
-                  1685H 快速 取手行 ｜ 日暮里 4番線発 ▸ 北千住 ｜ 晴天 · 茜色マジックアワー
+                  1685H 快速 取手行 ｜ 日暮里 4番線発 ▸ 松戸 ｜ 晴天 · 茜色マジックアワー
                 </strong>
               </div>
             </aside>
@@ -336,7 +338,7 @@
                     <span class="plate-badge rapid">快速</span>
                     <span class="plate-meta">
                       <strong>1685H 常磐線（快速）取手行</strong>
-                      <small>日暮里・三河島・南千住・北千住 全駅停車 (5.2 km)</small>
+                      <small>日暮里・三河島・南千住・北千住・松戸 全5駅停車 (15.7 km)</small>
                     </span>
                   </button>
                   <button
@@ -348,7 +350,7 @@
                     <span class="plate-badge special">特別快速</span>
                     <span class="plate-meta">
                       <strong>3187M 常磐線 特別快速 土浦行</strong>
-                      <small>日暮里 ▸ 北千住 直行（三河島・南千住 高速通過）</small>
+                      <small>日暮里 ▸ 北千住 ▸ 松戸（三河島・南千住・緩行3駅 通過）</small>
                     </span>
                   </button>
                 </div>
@@ -412,15 +414,32 @@
                     <small class="jr-st-foot">3.4 km · 1番線</small>
                   </button>
 
-                  <div class="jr-station-card terminal" data-route-st="kitasenju" aria-disabled="true">
+                  <button
+                    type="button"
+                    class="jr-station-card"
+                    data-start-dist="5200"
+                    data-st-id="kitasenju"
+                    data-route-st="kitasenju"
+                  >
                     <div class="jr-st-top">
                       <span class="jr-code">JJ 05</span>
-                      <span class="jr-stop-tag terminal">終着</span>
+                      <span class="jr-stop-tag" id="route-tag-kitasenju">停車</span>
                     </div>
                     <strong class="jr-st-kanji">北千住</strong>
                     <span class="jr-st-en">Kita-Senju</span>
                     <div class="jr-st-bar"></div>
                     <small class="jr-st-foot">5.2 km · 1番線</small>
+                  </button>
+
+                  <div class="jr-station-card terminal" data-route-st="matsudo" aria-disabled="true">
+                    <div class="jr-st-top">
+                      <span class="jr-code">JJ 06</span>
+                      <span class="jr-stop-tag terminal">終着</span>
+                    </div>
+                    <strong class="jr-st-kanji">松戸</strong>
+                    <span class="jr-st-en">Matsudo</span>
+                    <div class="jr-st-bar"></div>
+                    <small class="jr-st-foot">15.7 km · 1番線</small>
                   </div>
                 </div>
               </section>
@@ -477,7 +496,7 @@
                 <dl class="dispatch-dl">
                   <div>
                     <dt>運転区間</dt>
-                    <dd id="freerun-spec-section">日暮里 4番線 (0.0 km) ▸ 北千住 1番線 (5.2 km)</dd>
+                    <dd id="freerun-spec-section">日暮里 4番線 (0.0 km) ▸ 松戸 1番線 (15.7 km)</dd>
                   </div>
                   <div>
                     <dt>環境・粘着</dt>
@@ -490,7 +509,7 @@
                 </dl>
 
                 <div class="dispatch-brief-note" id="home-route-brief">
-                  【1685H 快速・日暮里発】4番線発車直後に片渡り分岐(55 km/h)と半径300mの三河島大カーブ(60 km/h)が連続します。ATS-Pパターン接近に注意し、1.2 km先の三河島1番線を目指します。
+                  【1685H 快速・日暮里発】4番線発車直後に片渡り分岐(55 km/h)と半径300mの三河島大カーブ(60 km/h)が連続します。北千住以北では最高120 km/hの複々線快走区間を経て終着・松戸1番線(15.7 km)を目指します。
                 </div>
 
                 <div class="dispatch-safety-bar" id="freerun-mascon-safety">
@@ -518,7 +537,7 @@
         </div>
 
         <!-- ===============================================================
-             PAGE 3: シチュエーション乗務（全5行路セレクト・完全不透明ページ）
+             PAGE 3: シチュエーション乗務（全6行路セレクト・完全不透明ページ）
              =============================================================== -->
         <div class="dengo-page dengo-opaque-page hidden" data-dengo-page="missions">
           <div class="dengo-missions-layout">
@@ -527,44 +546,53 @@
                 <span class="m-code">DUTY 01</span>
                 <span class="m-badge rapid">快速</span>
                 <span class="m-titles">
-                  <strong>夕暮れの初乗務・日暮里全区間</strong>
-                  <small>日暮里 ▸ 北千住 (5.2 km) ｜ 晴天 · 黄金色の夕暮れ</small>
+                  <strong>夕暮れの常磐快速・全区間 15.7 km 走破</strong>
+                  <small>日暮里 ▸ 松戸 (15.7 km) ｜ 晴天 · 黄金色の夕暮れ</small>
+                </span>
+              </button>
+
+              <button type="button" class="dengo-mission-item" data-mission-id="m06">
+                <span class="m-code">DUTY 02</span>
+                <span class="m-badge rapid">120km/h</span>
+                <span class="m-titles">
+                  <strong>北千住発・複々線 120 km/h 快走＆緩行線追抜</strong>
+                  <small>北千住 ▸ 松戸 (10.5 km) ｜ 荒川・江戸川橋梁 · 金町立体交差</small>
                 </span>
               </button>
 
               <button type="button" class="dengo-mission-item" data-mission-id="m02">
-                <span class="m-code">DUTY 02</span>
+                <span class="m-code">DUTY 03</span>
                 <span class="m-badge rapid">快速</span>
                 <span class="m-titles">
-                  <strong>茜色の高架快走 95 km/h・三河島発</strong>
-                  <small>三河島 ▸ 北千住 (4.0 km) ｜ 晴天 · 茜色マジックアワー</small>
+                  <strong>茜色の高架快走・三河島発ロングラン</strong>
+                  <small>三河島 ▸ 松戸 (14.5 km) ｜ 晴天 · 茜色マジックアワー</small>
                 </span>
               </button>
 
               <button type="button" class="dengo-mission-item" data-mission-id="m03">
-                <span class="m-code">DUTY 03</span>
+                <span class="m-code">DUTY 04</span>
                 <span class="m-badge rapid">快速</span>
                 <span class="m-titles">
-                  <strong>隅田川橋梁と北千住終端照査・南千住発</strong>
-                  <small>南千住 ▸ 北千住 (1.8 km) ｜ 晴天 · 茜色マジックアワー</small>
+                  <strong>4大河川橋梁を渡る・南千住発 ▸ 松戸</strong>
+                  <small>南千住 ▸ 松戸 (12.3 km) ｜ 隅田・荒川・中川・江戸川制覇</small>
                 </span>
               </button>
 
               <button type="button" class="dengo-mission-item" data-mission-id="m04">
-                <span class="m-code">DUTY 04</span>
+                <span class="m-code">DUTY 05</span>
                 <span class="m-badge special">特別快速</span>
                 <span class="m-titles">
-                  <strong>特別快速 3187M ノンストップ直行</strong>
-                  <small>日暮里 ▸ 北千住 (2駅通過) ｜ 晴天 · 茜色マジックアワー</small>
+                  <strong>特別快速 3187M 俊足直行（日暮里 ▸ 北千住 ▸ 松戸）</strong>
+                  <small>日暮里 ▸ 松戸 (5駅通過) ｜ 晴天 · 茜色マジックアワー</small>
                 </span>
               </button>
 
               <button type="button" class="dengo-mission-item" data-mission-id="m05">
-                <span class="m-code">DUTY 05</span>
+                <span class="m-code">DUTY 06</span>
                 <span class="m-badge rain">雨天・薄暮</span>
                 <span class="m-titles">
                   <strong>雨夜の湿潤レール粘着乗務・全区間</strong>
-                  <small>日暮里 ▸ 北千住 (5.2 km) ｜ 雨天・耐雪制動 · 群青の薄暮</small>
+                  <small>日暮里 ▸ 松戸 (15.7 km) ｜ 雨天・耐雪制動 · 群青の薄暮</small>
                 </span>
               </button>
             </div>
@@ -572,30 +600,30 @@
             <aside class="dengo-mission-detail">
               <div class="mission-detail-head">
                 <span class="mission-kicker" id="mission-detail-code">DUTY 01 · 1685H RAPID</span>
-                <h3 id="mission-detail-title">夕暮れの初乗務・日暮里全区間</h3>
+                <h3 id="mission-detail-title">夕暮れの常磐快速・全区間 15.7 km 走破</h3>
                 <div class="mission-tags" id="mission-detail-tags">
-                  <span>全4駅停車</span>
-                  <span>R300急曲線</span>
+                  <span>全5駅停車</span>
+                  <span>最高 120 km/h</span>
                   <span>ドライレール</span>
                 </div>
               </div>
 
               <p class="mission-detail-desc" id="mission-detail-desc">
-                16:35の黄金色に染まる日暮里駅4番線から出発し、三河島・南千住に停車して終着・北千住1番線を目指す基本行路です。R300大カーブ(60 km/h)から高架直線(95 km/h)、隅田川橋梁(85 km/h)まで常磐線快速の全要素を体験できます。
+                16:35の黄金色に染まる日暮里駅4番線から出発し、三河島・南千住・北千住を経て、荒川・中川・江戸川の3大鉄橋と綾瀬〜金町の複々線120 km/h区間を駆け抜け、千葉県・松戸駅1番線(15.7 km)を目指す全線走破行路です。
               </p>
 
               <div class="mission-speed-profile">
                 <span class="profile-label">主要制限速度プロファイル</span>
                 <div class="profile-steps" id="mission-detail-limits">
-                  <span>日暮里分岐 55</span>
+                  <span>日暮里 55</span>
                   <span>▸</span>
                   <span>大カーブ 60</span>
                   <span>▸</span>
-                  <span>高架直線 95</span>
+                  <span>北千住 45</span>
                   <span>▸</span>
-                  <span>隅田川橋梁 85</span>
+                  <span>複々線 120</span>
                   <span>▸</span>
-                  <span>北千住進入 45 km/h</span>
+                  <span>松戸進入 60 km/h</span>
                 </div>
               </div>
 
@@ -762,7 +790,7 @@
             <span><kbd>SELECT</kbd> マスコン点検</span>
           </div>
           <div class="footer-route-summary" id="home-dock-summary">
-            1685H 快速 ｜ 日暮里 4番線発 (0.0 km) ▸ 北千住 ｜ 晴天 · 茜色マジックアワー
+            1685H 快速 ｜ 日暮里 4番線発 (0.0 km) ▸ 松戸 ｜ 晴天 · 茜色マジックアワー
           </div>
         </footer>
       </section>
@@ -790,14 +818,22 @@
               <option value="0">日暮里駅 4番線 発車 (0.0 km)</option>
               <option value="125">日暮里 片渡り分岐・14線コリドー (0.1 km)</option>
               <option value="220">日暮里〜三河島 大カーブ手前 (0.2 km)</option>
-              <option value="1100">三河島手前・尾竹橋通り立体交差 (1.1 km)</option>
-              <option value="1200">三河島駅 2番線 (1.2 km)</option>
-              <option value="2180">明治通り交差・高架直線 (2.2 km)</option>
+              <option value="1200">三河島駅 1番線 (1.2 km)</option>
               <option value="2460">南千住ガスタンク・隅田川貨物駅 (2.5 km)</option>
               <option value="3400">南千住駅 1番線・スカイツリー遠望 (3.4 km)</option>
               <option value="3780">隅田川橋梁 アプローチ (3.8 km)</option>
-              <option value="4360">千住関屋・京成本線アンダークロス (4.4 km)</option>
               <option value="4820">北千住駅 2面3線 進入分岐 (4.8 km)</option>
+              <option value="5200">北千住駅 1番線 発車 (5.2 km)</option>
+              <option value="5620">荒川・綾瀬川 6連トラス橋梁 (5.6 km)</option>
+              <option value="6360">小菅交差・千代田線トンネル抗口 (6.4 km)</option>
+              <option value="7450">綾瀬駅 120km/h通過・緩行線並走 (7.5 km)</option>
+              <option value="9700">亀有駅・環七通り交差 (9.7 km)</option>
+              <option value="10780">中川橋梁 アプローチ (10.8 km)</option>
+              <option value="11620">金町駅・ヴィナシスタワー＆貨物線 (11.6 km)</option>
+              <option value="12180">金町・緩行線オーバークロス立体交差 (12.2 km)</option>
+              <option value="13200">江戸川橋梁・東京都/千葉県境 (13.2 km)</option>
+              <option value="14420">松戸車両センター脇 (14.4 km)</option>
+              <option value="15250">松戸駅 1番線 進入分岐 (15.3 km)</option>
             </select>
 
             <select id="hud-atmosphere-select" aria-label="時間帯切替">

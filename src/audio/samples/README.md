@@ -14,10 +14,10 @@
 | ファイル名 (拡張子自由) | 対象駅・番線・曲名 |
 | :--- | :--- |
 | `melody_nippori` | 日暮里駅 4番線『線路の彼方』（1コーラス分） |
-| `melody_ikst013_02` | 三河島駅 2番線・南千住駅 1番線 共通『JRE-IKST-013-02』（1コーラス分） |
+| `melody_ikst013_02` | 三河島駅・南千住駅・松戸駅 共通『JRE-IKST-013-02』（1コーラス分。松戸専用は `melody_matsudo` も可） |
 | `melody_kitasenju` | 北千住駅 1番線『陽だまり V2』（1コーラス分） |
 
-## 3. 車内自動放送（日英連続・チャイムなし — 5ファイル）
+## 3. 車内自動放送（日英連続・チャイムなし — 8ファイル）
 | ファイル名 (拡張子自由) | 再生区間・内容 |
 | :--- | :--- |
 | `pa_rapid_mikawashima` | 【快速】日暮里発車後（次は三河島・右側開扉 ＋ 英語） |
@@ -25,11 +25,15 @@
 | `pa_rapid_kitasenju` | 【快速】南千住発車後（次は北千住・各線乗換 ＋ 英語） |
 | `pa_kitasenju_arr` | 【快速・特快共通】北千住到着前（まもなく北千住・左側開扉 ＋ 英語） |
 | `pa_spec_kitasenju` | 【特別快速】日暮里発車後（特快土浦行き・次は北千住・三河島/南千住通過 ＋ 英語） |
+| `pa_rapid_matsudo` | 【快速】北千住発車後（次は松戸・綾瀬/亀有/金町通過注意 ＋ 英語） |
+| `pa_spec_matsudo` | 【特別快速】北千住発車後（次は松戸・綾瀬/亀有/金町通過注意 ＋ 英語） |
+| `pa_matsudo_arr` | 【快速・特快共通】松戸到着前（まもなく松戸・各駅停車/京成松戸線乗換 ＋ 英語） |
 
-## 4. 駅ホーム ATOS 戸閉放送（4ファイル — 共通1本なら `atos_close` でも可）
+## 4. 駅ホーム ATOS 戸閉放送（5ファイル — 共通1本なら `atos_close` でも可）
 | ファイル名 (拡張子自由) | 実車文面（宇都宮改良型 ATOS） |
 | :--- | :--- |
 | `atos_close_nippori` | 日暮里 4番線：「4番線、ドアが閉まります。ご注意ください。 Please stand clear of the closing doors.」 |
 | `atos_close_mikawashima` | 三河島 2番線：「ドアが閉まります。ご注意ください。 Please stand clear of the closing doors.」（※番線名なし） |
 | `atos_close_minamisenju` | 南千住 1番線：「1番線、ドアが閉まります。ご注意ください。 Please stand clear of the closing doors.」 |
 | `atos_close_kitasenju` | 北千住 1番線：「1番線、ドアが閉まります。ご注意ください。」（※英語なし） |
+| `atos_close_matsudo` | 松戸 1番線：「1番線、ドアが閉まります。ご注意ください。 Please stand clear of the closing doors.」 |

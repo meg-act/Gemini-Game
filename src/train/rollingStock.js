@@ -1328,8 +1328,13 @@ function createFrontMaskTextures(series) {
     ctx.fillRect(28, 974, S - 56, 50);
     ctx.fillStyle = 'rgba(15, 20, 26, 0.55)';
     ctx.fillRect(0, S - 8, S, 8);
-  } else if (series === 'KEIHIN') {
-    // === 実車写真完全準拠：京浜東北・根岸線 E233系1000番台（サイ144編成・純白FRP＋スカイブルー帯＋3本ワイパー顔！） ===
+  } else if (series === 'KEIHIN' || series === 'JOBAN_LOCAL') {
+    // === 実車準拠：京浜東北線 E233系1000番台 (KEIHIN) ＆ 常磐線各駅停車 E233系2000番台 (JOBAN_LOCAL・地下鉄直通非常扉付！) ===
+    const isJobanLocal = series === 'JOBAN_LOCAL';
+    const bandColor = isJobanLocal ? '#00b261' : '#00a0de';
+    const fleetNo = isJobanLocal ? '01' : '144';
+    const plateBg = isJobanLocal ? '#006e3c' : '#00689e';
+
     // 1. 外周の無塗装ヘアライン・ステンレス車体アーチ額縁
     const stRim = ctx.createLinearGradient(0, 0, S, S);
     stRim.addColorStop(0.0, '#c8d1dc');
@@ -1342,7 +1347,7 @@ function createFrontMaskTextures(series) {
     rCtx.fillStyle = '#303030';
     rCtx.fillRect(0, 0, S, S);
 
-    // 2. 黒ゴム目地溝の内側に収まる「純白グロス塗装FRPマスク」（E233系の爽やかな白マスク！）
+    // 2. 黒ゴム目地溝の内側に収まるFRPマスク（1000番台は純白FRP、2000番台は地下鉄直通シルバーメタリックFRP！）
     const traceE233Mask = (pad = 0) => {
       ctx.beginPath();
       ctx.moveTo(26 + pad, S);
@@ -1355,21 +1360,29 @@ function createFrontMaskTextures(series) {
       ctx.lineTo(S - 26 - pad, S);
       ctx.closePath();
     };
-    ctx.fillStyle = '#1f252d'; // EPDMゴム目地
+    ctx.fillStyle = '#1f252d';
     traceE233Mask(0);
     ctx.fill();
 
-    const whiteFrp = ctx.createLinearGradient(0, 0, S, 0);
-    whiteFrp.addColorStop(0.00, '#e5ebf2');
-    whiteFrp.addColorStop(0.15, '#f4f7fb');
-    whiteFrp.addColorStop(0.50, '#fbfdff');
-    whiteFrp.addColorStop(0.85, '#f4f7fb');
-    whiteFrp.addColorStop(1.00, '#e3e9f0');
-    ctx.fillStyle = whiteFrp;
+    const maskFrp = ctx.createLinearGradient(0, 0, S, 0);
+    if (isJobanLocal) {
+      maskFrp.addColorStop(0.00, '#ced6e0');
+      maskFrp.addColorStop(0.20, '#e3eaf2');
+      maskFrp.addColorStop(0.50, '#eef3f8');
+      maskFrp.addColorStop(0.80, '#e3eaf2');
+      maskFrp.addColorStop(1.00, '#cbd4de');
+    } else {
+      maskFrp.addColorStop(0.00, '#e5ebf2');
+      maskFrp.addColorStop(0.15, '#f4f7fb');
+      maskFrp.addColorStop(0.50, '#fbfdff');
+      maskFrp.addColorStop(0.85, '#f4f7fb');
+      maskFrp.addColorStop(1.00, '#e3e9f0');
+    }
+    ctx.fillStyle = maskFrp;
     traceE233Mask(4);
     ctx.fill();
 
-    mCtx.fillStyle = '#161618';
+    mCtx.fillStyle = isJobanLocal ? '#7a8088' : '#161618';
     mCtx.fillRect(26, 24, S - 52, 834);
     rCtx.fillStyle = '#323232';
     rCtx.fillRect(26, 24, S - 52, 834);
@@ -1397,10 +1410,8 @@ function createFrontMaskTextures(series) {
     traceE233Black(3);
     ctx.fill();
 
-    // 4. おでこ左右の2連プロジェクターHID前照灯＋内側LED赤尾灯（ダーククローム一体ベゼル！）
+    // 4. おでこ左右の2連プロジェクターHID前照灯＋内側LED赤尾灯
     for (const side of [-1, 1]) {
-      // 外側HID: x_world = ±1.02m -> x_px = 512 ∓ 365 (147, 877)
-      // 内側尾灯: x_world = ±0.89m -> x_px = 512 ∓ 319 (193, 831), y_px = 112
       const hidX = S * 0.5 - side * 365;
       const tailX = S * 0.5 - side * 319;
       const ly = 112;
@@ -1414,7 +1425,6 @@ function createFrontMaskTextures(series) {
       ctx.fill();
       ctx.stroke();
 
-      // 外側：高輝度クールホワイトHIDリフレクター
       ctx.fillStyle = '#eef8ff';
       ctx.beginPath();
       ctx.arc(hidX, ly, 18, 0, Math.PI * 2);
@@ -1424,14 +1434,13 @@ function createFrontMaskTextures(series) {
       eCtx.arc(hidX, ly, 20, 0, Math.PI * 2);
       eCtx.fill();
 
-      // 内側：丸型LED赤色標識灯（尾灯）
       ctx.fillStyle = '#481319';
       ctx.beginPath();
       ctx.arc(tailX, ly + 1, 13, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // 5. おでこ中央の3分割フルカラーLED表示器（列番「1423A」＋種別「快速」ピンク枠＋行先「大 船 / Ofuna」！）
+    // 5. おでこ中央のフルカラーLED表示器
     const drawE233Led = (bx, by, bw, bh) => {
       ctx.fillStyle = '#06080b';
       ctx.strokeStyle = '#262e38';
@@ -1443,36 +1452,49 @@ function createFrontMaskTextures(series) {
       ccCtx.fillStyle = '#a8a8a8';
       ccCtx.fillRect(bx, by, bw, bh);
     };
-    drawE233Led(244, 82, 118, 54); // 列番
-    drawE233Led(374, 76, 392, 64); // 種別＋行先・路線名
+    drawE233Led(244, 82, 118, 54);
+    drawE233Led(374, 76, 392, 64);
 
     eCtx.fillStyle = '#f5f8ff';
     eCtx.font = '700 28px "JetBrains Mono", monospace';
-    eCtx.fillText('1423A', 256, 119);
+    eCtx.fillText(isJobanLocal ? '1625S' : '1423A', 256, 119);
 
-    // 京浜東北線快速の鮮やかなマゼンタピンク種別バッジ＋純白フルカラーLED文字！
-    eCtx.fillStyle = '#e83888';
-    eCtx.fillRect(382, 84, 108, 48);
-    eCtx.fillStyle = '#ffffff';
-    eCtx.font = '700 28px "Noto Sans JP", sans-serif';
-    eCtx.fillText('快 速', 399, 118);
+    if (isJobanLocal) {
+      eCtx.fillStyle = '#00b261';
+      eCtx.fillRect(382, 84, 122, 48);
+      eCtx.fillStyle = '#ffffff';
+      eCtx.font = '700 24px "Noto Sans JP", sans-serif';
+      eCtx.fillText('各駅停車', 395, 116);
+      eCtx.fillStyle = '#ffffff';
+      eCtx.font = '700 34px "Noto Sans JP", sans-serif';
+      eCtx.fillText('我 孫 子', 548, 114);
+      eCtx.fillStyle = '#9ef5c8';
+      eCtx.font = '700 14px "Inter", sans-serif';
+      eCtx.fillText('Joban Line (Local)', 542, 133);
+    } else {
+      eCtx.fillStyle = '#e83888';
+      eCtx.fillRect(382, 84, 108, 48);
+      eCtx.fillStyle = '#ffffff';
+      eCtx.font = '700 28px "Noto Sans JP", sans-serif';
+      eCtx.fillText('快 速', 399, 118);
 
-    eCtx.fillStyle = '#00a8ee';
-    eCtx.fillRect(496, 84, 8, 48);
-    eCtx.fillStyle = '#ffffff';
-    eCtx.font = '700 34px "Noto Sans JP", sans-serif';
-    eCtx.fillText('大  船', 556, 114);
-    eCtx.fillStyle = '#bfe8ff';
-    eCtx.font = '700 14px "Inter", sans-serif';
-    eCtx.fillText('Keihin-Tohoku Line', 536, 133);
+      eCtx.fillStyle = '#00a8ee';
+      eCtx.fillRect(496, 84, 8, 48);
+      eCtx.fillStyle = '#ffffff';
+      eCtx.font = '700 34px "Noto Sans JP", sans-serif';
+      eCtx.fillText('大  船', 556, 114);
+      eCtx.fillStyle = '#bfe8ff';
+      eCtx.font = '700 14px "Inter", sans-serif';
+      eCtx.fillText('Keihin-Tohoku Line', 536, 133);
+    }
 
     // LEDドットマトリクス格子
     eCtx.fillStyle = '#000000';
     for (let ly = 76; ly < 142; ly += 3) eCtx.fillRect(244, ly, 524, 1);
     for (let lx = 244; lx < 768; lx += 3) eCtx.fillRect(lx, 76, 1, 66);
 
-    // 6. 大型曲面1枚ガラス（左上スカイブルー編成札「144」＋左下白ステンシル「144」＋上部グリーンスモーク）
-    drawCabWindshield(78, 156, S - 156, 418, '144', '#00689e');
+    // 6. 大型前面ガラス（2000番台は千代田線地下鉄直通用の非常貫通扉縦ピラー付き！）
+    drawCabWindshield(78, 156, S - 156, 418, fleetNo, plateBg);
     const e233Tint = ctx.createLinearGradient(0, 156, 0, 208);
     e233Tint.addColorStop(0, 'rgba(14, 52, 62, 0.50)');
     e233Tint.addColorStop(1, 'rgba(14, 52, 62, 0.0)');
@@ -1481,9 +1503,9 @@ function createFrontMaskTextures(series) {
 
     ctx.fillStyle = 'rgba(232, 240, 248, 0.90)';
     ctx.font = '700 23px "Inter", sans-serif';
-    ctx.fillText('144', 98, 558);
+    ctx.fillText(fleetNo, 98, 558);
 
-    // 窓下の窪んだ手すりステップ溝＋E233系名物「予備ワイパーを含む3本ワイパーピボット座」！
+    // 窓下の窪んだ手すりステップ溝＋ワイパーピボット座
     ctx.fillStyle = '#07090c';
     ctx.fillRect(76, 582, S - 152, 36);
     ctx.fillStyle = '#2c3540';
@@ -1495,15 +1517,21 @@ function createFrontMaskTextures(series) {
       ctx.fill();
     }
 
-    // 7. 側面シュラウドと1pxのズレもなく連続する京浜東北スカイブルー帯 (y = 686..823) ＋ 帯内の白斜体「JR」マーク！
-    ctx.fillStyle = '#00a0de';
+    // 7. 側面シュラウドと連続する路線カラー帯 (y = 686..823) ＋ 白斜体「JR」マーク
+    ctx.fillStyle = bandColor;
     ctx.fillRect(0, 686, S, 137);
     mCtx.fillStyle = '#141414';
     mCtx.fillRect(0, 686, S, 137);
     rCtx.fillStyle = '#505050';
     rCtx.fillRect(0, 686, S, 137);
 
-    // 実車E233系1000番台通り、向かって右下スカイブルー帯の中に白抜き斜体「JR」ロゴ！
+    // E233系2000番台特有の「助士側オフセット非常用貫通扉」目地ライン！
+    if (isJobanLocal) {
+      ctx.strokeStyle = 'rgba(12, 16, 22, 0.78)';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(584, 156, 214, 698);
+    }
+
     ctx.fillStyle = '#ffffff';
     ctx.font = 'italic 900 46px "Inter", sans-serif';
     ctx.fillText('JR', S - 196, 772);
@@ -1833,9 +1861,10 @@ function createSideBodyTextures(
       paintStripe(0, 330, W, 22, '#00703c');
       paintStripe(0, 352, W, 34, '#ee7800');
       paintStripe(0, 386, W, 18, '#00703c');
-    } else if (series === 'KEIHIN') {
-      paintStripe(0, 34, W, 26, '#00a0de');
-      paintStripe(0, 330, W, 74, '#00a0de');
+    } else if (series === 'KEIHIN' || series === 'JOBAN_LOCAL') {
+      const e233Col = series === 'JOBAN_LOCAL' ? '#00b261' : '#00a0de';
+      if (series === 'KEIHIN') paintStripe(0, 34, W, 26, e233Col);
+      paintStripe(0, 330, W, 74, e233Col);
     } else if (series === 'YAMANOTE') {
       // E235系山手線は腰帯なし！鮮やかなウグイス色の幕板太帯のみ（先頭FRP端は銀ベゼルに合わせる）
       const ymLeft = isLeadCar && !cabOnRight ? 36 : 0;
@@ -1846,17 +1875,17 @@ function createSideBodyTextures(
     // 2. 先頭車（クハ）前位のFRP回り込み・乗務員室側窓・乗務員室扉
     if (isLeadCar) {
       const frpCol =
-        series === 'YAMANOTE'
-          ? '#dde4ec' // E235外周はシルバーメタリック額縁！
+        series === 'YAMANOTE' || series === 'JOBAN_LOCAL'
+          ? '#dde4ec'
           : series === 'E231'
             ? '#dde4ec'
             : series === 'E531'
               ? '#f2f5f8'
-              : '#f4f7fb'; // E233は純白FRPマスク！
+              : '#f4f7fb';
       // 車体最前端の白/銀FRP接合縁（帯はFRP側面へも連続）
       const fx = mapX(0, 36);
       paintStripe(fx, 18, 36, 312, frpCol);
-      if (series === 'E231' || series === 'YAMANOTE') {
+      if (series === 'E231' || series === 'YAMANOTE' || series === 'JOBAN_LOCAL') {
         mCtx.fillStyle = series === 'YAMANOTE' ? '#b8bec6' : '#62666e';
         mCtx.fillRect(fx, 18, 36, 312);
       }
@@ -1891,7 +1920,7 @@ function createSideBodyTextures(
         ctx.fillRect(handleX, 276, 5, 28);
       } else {
         // 乗務員室側窓（運転士・助士横のサッシ窓：E233/E235は黒サッシ角丸窓、E531/E231-1000は2分割引き違い窓）
-        if (series === 'KEIHIN') {
+        if (series === 'KEIHIN' || series === 'JOBAN_LOCAL') {
           const cwX = mapX(68, 58);
           drawRealisticWindow(cwX, 108, 58, 128, { splitRatio: 0.52, radius: 7 });
         } else if (series === 'YAMANOTE') {
@@ -1914,9 +1943,9 @@ function createSideBodyTextures(
         mCtx.fillRect(cdx, 86, 62, 384);
         rCtx.fillStyle = '#2d2d2d';
         rCtx.fillRect(cdx, 86, 62, 384);
-        // E233系1000番台は実車通り乗務員室扉にもスカイブルー腰帯が連続！
-        if (series === 'KEIHIN') {
-          paintStripe(cdx + 2, 330, 58, 74, '#00a0de');
+        // E233系は実車通り乗務員室扉にも腰帯が連続！
+        if (series === 'KEIHIN' || series === 'JOBAN_LOCAL') {
+          paintStripe(cdx + 2, 330, 58, 74, series === 'JOBAN_LOCAL' ? '#00b261' : '#00a0de');
         }
         ctx.strokeStyle = '#48505a';
         ctx.lineWidth = 2.5;
@@ -1967,9 +1996,9 @@ function createSideBodyTextures(
       bCtx.fillStyle = '#747474';
       bCtx.fillRect(dx + 2, 80, doorW - 4, 409);
 
-      // E233系（京浜東北線）は客用ドア上にも腰帯が連続する実車仕様！
-      if (series === 'KEIHIN') {
-        paintStripe(dx + 3, 330, doorW - 6, 74, '#00a0de');
+      // E233系（1000番台・2000番台）は客用ドア上にも腰帯が連続する実車仕様！
+      if (series === 'KEIHIN' || series === 'JOBAN_LOCAL') {
+        paintStripe(dx + 3, 330, doorW - 6, 74, series === 'JOBAN_LOCAL' ? '#00b261' : '#00a0de');
       }
 
       // E235系山手線：左右それぞれの扉リーフごとに、角型ドア窓幅(46px)と厳密に揃った縦ウグイス・ドットグラデーション！
@@ -2027,7 +2056,8 @@ function createSideBodyTextures(
       rCtx.fillRect(dc - 1.5, 79, 3, 411);
 
       // 左右の接着式角型ドア窓（E233/E235はシャープな角型ガラス、E531/E231は角丸ガラス）＋ドア注意ステッカー
-      const doorGlassRad = series === 'KEIHIN' || series === 'YAMANOTE' ? 3 : 9;
+      const doorGlassRad =
+        series === 'KEIHIN' || series === 'JOBAN_LOCAL' || series === 'YAMANOTE' ? 3 : 9;
       for (const ox of [-56, 10]) {
         const dwx = dc + ox;
         drawRealisticWindow(dwx, 102, 46, 186, { radius: doorGlassRad });
@@ -2035,7 +2065,8 @@ function createSideBodyTextures(
         // 胸の高さの小さなドア注意ステッカー
         ctx.fillStyle = '#e8edf0';
         ctx.fillRect(dwx + 15, 198, 16, 18);
-        ctx.fillStyle = series === 'E531' ? '#0068b7' : series === 'KEIHIN' ? '#f0a800' : '#2a9c5a';
+        ctx.fillStyle =
+          series === 'E531' ? '#0068b7' : series === 'KEIHIN' ? '#f0a800' : '#2a9c5a';
         ctx.fillRect(dwx + 17, 200, 12, 8);
         ctx.fillStyle = '#d84038';
         ctx.fillRect(dwx + 17, 210, 12, 4);
@@ -2063,12 +2094,12 @@ function createSideBodyTextures(
       rawWindows.push({ x0: 914, x1: 1128, split: 0.58, drop: true, radius: 14 });
       rawWindows.push({ x0: 1422, x1: 1636, split: 0.58, drop: true, radius: 14 });
       rawWindows.push({ x0: 1924, x1: 1998, split: 0, drop: false, radius: 11, end: true });
-    } else if (series === 'KEIHIN' || series === 'YAMANOTE') {
-      // E233系・E235系 先頭車（編成前後に1つずつだけある象徴的な超ほっそい1-2扉間1枚固定窓！約513mm = 54px！）
+    } else if (series === 'KEIHIN' || series === 'JOBAN_LOCAL' || series === 'YAMANOTE') {
       const winRad = series === 'YAMANOTE' ? 9 : 12;
+      const hasDrop = series === 'KEIHIN' || series === 'JOBAN_LOCAL';
       rawWindows.push({ x0: 557, x1: 611, split: 0, drop: false, radius: 8 });
-      rawWindows.push({ x0: 916, x1: 1130, split: 0.58, drop: series === 'KEIHIN', radius: winRad });
-      rawWindows.push({ x0: 1420, x1: 1634, split: 0.58, drop: series === 'KEIHIN', radius: winRad });
+      rawWindows.push({ x0: 916, x1: 1130, split: 0.58, drop: hasDrop, radius: winRad });
+      rawWindows.push({ x0: 1420, x1: 1634, split: 0.58, drop: hasDrop, radius: winRad });
       rawWindows.push({ x0: 1910, x1: 1982, split: 0, drop: false, radius: 9, end: true });
     } else {
       rawWindows.push({ x0: 552, x1: 616, split: 0, drop: false, radius: 10 });
@@ -2107,7 +2138,8 @@ function createSideBodyTextures(
     }
 
     // 6. 幕板中央の側面フルカラーLED行先表示器＋赤い車側灯（常に正立文字！）
-    const ledW = series === 'KEIHIN' || series === 'YAMANOTE' ? 112 : 96;
+    const ledW =
+      series === 'KEIHIN' || series === 'JOBAN_LOCAL' || series === 'YAMANOTE' ? 112 : 96;
     const ledX = mapX(974, ledW);
     ctx.fillStyle = '#0c1015';
     ctx.fillRect(ledX, 32, ledW, 29);
@@ -2120,7 +2152,6 @@ function createSideBodyTextures(
     rCtx.fillRect(ledX, 32, ledW, 29);
 
     if (series === 'KEIHIN') {
-      // E233系側面フルカラーLED：ピンク「快速」バッジ＋白文字「大船」
       eCtx.fillStyle = '#e83888';
       eCtx.fillRect(ledX + 4, 36, 38, 21);
       eCtx.fillStyle = '#ffffff';
@@ -2128,8 +2159,15 @@ function createSideBodyTextures(
       eCtx.fillText('快速', ledX + 9, 51);
       eCtx.font = '700 15px "Noto Sans JP", sans-serif';
       eCtx.fillText('大 船', ledX + 52, 52);
+    } else if (series === 'JOBAN_LOCAL') {
+      eCtx.fillStyle = '#00b261';
+      eCtx.fillRect(ledX + 4, 36, 44, 21);
+      eCtx.fillStyle = '#ffffff';
+      eCtx.font = '700 12px "Noto Sans JP", sans-serif';
+      eCtx.fillText('各停', ledX + 12, 51);
+      eCtx.font = '700 14px "Noto Sans JP", sans-serif';
+      eCtx.fillText('我孫子', ledX + 53, 52);
     } else if (series === 'YAMANOTE') {
-      // E235系側面大型フルカラーLED：グリーンバー＋白文字「東京・品川」
       eCtx.fillStyle = '#70bd2e';
       eCtx.fillRect(ledX + 4, 36, 8, 21);
       eCtx.fillStyle = '#ffffff';
@@ -2160,6 +2198,7 @@ function createSideBodyTextures(
       E231: isLeadCar ? 'クハE231-49' : 'モハE231-98',
       UTSUNOMIYA: isLeadCar ? 'クハE231-8001' : 'モハE231-1501',
       KEIHIN: isLeadCar ? 'クハE233-1044' : 'モハE233-1044',
+      JOBAN_LOCAL: isLeadCar ? 'クハE233-2001' : 'モハE233-2001',
       YAMANOTE: isLeadCar ? 'クハE235-4' : 'モハE235-12',
     };
     const numX = mapX(982, 110);
@@ -2175,7 +2214,10 @@ function createSideBodyTextures(
       ctx.fillText('10', picX + 2, 112);
       ctx.fillStyle = '#0068b7';
       ctx.fillRect(picX, 118, 17, 17);
-      ctx.fillStyle = series === 'YAMANOTE' || series === 'KEIHIN' ? '#e8488a' : '#00a0e9';
+      ctx.fillStyle =
+        series === 'YAMANOTE' || series === 'KEIHIN' || series === 'JOBAN_LOCAL'
+          ? '#e8488a'
+          : '#00a0e9';
       ctx.fillRect(picX + 19, 118, 17, 17);
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(picX + 5, 122, 7, 9);
@@ -2208,13 +2250,13 @@ function createNoseShroudTexture(series) {
   c.height = H;
   const ctx = c.getContext('2d');
   const baseCol =
-    series === 'YAMANOTE'
-      ? '#dce3eb' // E235先頭外周は角丸シルバーメタリック額縁！
+    series === 'YAMANOTE' || series === 'JOBAN_LOCAL'
+      ? '#dce3eb'
       : series === 'E231'
         ? '#dee5ed'
         : series === 'E531'
           ? '#f2f5f8'
-          : '#f5f8fc'; // E233は純白グロスFRP！
+          : '#f5f8fc';
   ctx.fillStyle = baseCol;
   ctx.fillRect(0, 0, W, H);
 
@@ -2253,6 +2295,9 @@ function createNoseShroudTexture(series) {
   } else if (series === 'KEIHIN') {
     ctx.fillStyle = '#00a0de';
     ctx.fillRect(0, 34, W * 0.45, 26);
+    ctx.fillRect(0, 330, W, 74);
+  } else if (series === 'JOBAN_LOCAL') {
+    ctx.fillStyle = '#00b261';
     ctx.fillRect(0, 330, W, 74);
   }
 
@@ -2704,8 +2749,7 @@ export class RollingStockFactory {
 
     if (hasPantograph) {
       this._attachPantograph(carGroup, series, -5.6, false);
-      // E233系・E235系のモハ（3号車相当）は実車通り「予備パンタグラフ」を含む2基搭載（折り畳み姿勢）！
-      if ((series === 'KEIHIN' || series === 'YAMANOTE') && carIndex === 2) {
+      if ((series === 'KEIHIN' || series === 'JOBAN_LOCAL' || series === 'YAMANOTE') && carIndex === 2) {
         this._attachPantograph(carGroup, series, 5.6, true);
       }
     }
@@ -2751,7 +2795,7 @@ export class RollingStockFactory {
     acGroup.add(mainBox);
 
     // E233/E235/E531のAU726B/AU737特有のエアロ丸みFRP前後エンドキャップ
-    if (series === 'KEIHIN' || series === 'YAMANOTE' || series === 'E531') {
+    if (series === 'KEIHIN' || series === 'JOBAN_LOCAL' || series === 'YAMANOTE' || series === 'E531') {
       for (const ez of [-1, 1]) {
         const cap = new THREE.Mesh(
           new THREE.CylinderGeometry(0.15, 0.15, 2.12, 10, 1, false, 0, Math.PI),
@@ -2911,11 +2955,11 @@ export class RollingStockFactory {
     const zFront = isE235 ? this.e235ZFrontOfY : this.noseZFrontOfY;
 
     // 2. 立体ワイパー（E233系は象徴的な「予備ワイパーを含む3本ワイパー」！E235は黒スリットから立つ2本パンタワイパー！）
-    if (series === 'KEIHIN') {
+    if (series === 'KEIHIN' || series === 'JOBAN_LOCAL') {
       const wiperDefs = [
-        { x: 0.56, y: 2.28, rot: 0.12, len: 0.72 },  // 運転士主ワイパー
-        { x: 0.08, y: 2.28, rot: 0.12, len: 0.70 },  // E233名物・運転士予備ワイパー！
-        { x: -0.58, y: 2.26, rot: -0.10, len: 0.68 }, // 助士側ワイパー
+        { x: 0.56, y: 2.28, rot: 0.12, len: 0.72 },
+        { x: 0.08, y: 2.28, rot: 0.12, len: 0.70 },
+        { x: -0.58, y: 2.26, rot: -0.10, len: 0.68 },
       ];
       for (const wd of wiperDefs) {
         const wMesh = new THREE.Mesh(new THREE.BoxGeometry(0.022, wd.len, 0.024), this.bogieMat);
@@ -2953,8 +2997,7 @@ export class RollingStockFactory {
     ant2.position.set(-0.56, 3.73, 0.68);
     noseGroup.add(ant2);
 
-    if (series === 'KEIHIN' || isE235) {
-      // WiMAX / ATACS / デジタル列車無線円盤アンテナ
+    if (series === 'KEIHIN' || series === 'JOBAN_LOCAL' || isE235) {
       const discAnt = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.08, 12), this.acCaseMat);
       discAnt.position.set(0, 3.66, 1.55);
       noseGroup.add(discAnt);
@@ -3015,8 +3058,7 @@ export class RollingStockFactory {
     couplerJaw.position.set(0.05, 0.76, -0.52);
     noseGroup.add(couplerJaw);
 
-    if (series !== 'KEIHIN' && !isE235) {
-      // E531 / E231 併結用の電気連結器（電連；山手E235・京浜東北E233は固定10/11連のため電連なしの実車仕様！）
+    if (series !== 'KEIHIN' && series !== 'JOBAN_LOCAL' && !isE235) {
       const elecCoupler = new THREE.Mesh(
         new THREE.BoxGeometry(0.36, 0.15, 0.32),
         this.couplerDarkMat
@@ -3034,7 +3076,7 @@ export class RollingStockFactory {
 
     // 7. 3D前照灯・尾灯（前面キャップ上のUV座標と1mmのズレもなく一致する実寸配置！）
     if (showHeadlights) {
-      if (series === 'E531' || series === 'UTSUNOMIYA' || series === 'KEIHIN') {
+      if (series === 'E531' || series === 'UTSUNOMIYA' || series === 'KEIHIN' || series === 'JOBAN_LOCAL') {
         const ly = 3.24;
         for (const lx of [-1.02, 1.02]) {
           const upperHid = new THREE.Mesh(

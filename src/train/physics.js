@@ -10,10 +10,10 @@ export { NOTCH_STEPS, NEUTRAL_INDEX };
 export class TrainPhysics {
   constructor(route) {
     this.route = route;
-    this.serviceType = 'rapid'; // 'rapid' (各駅停車: 全4駅) | 'special_rapid' (特快: 日暮里→北千住直行)
+    this.serviceType = 'rapid'; // 'rapid' (快速: 全5駅停車) | 'special_rapid' (特別快速: 日暮里・北千住・松戸停車)
     this.isRaining = false;
     this.snowBrake = false;
-    this._turnoutPoints = [46, 96, 156, 4848, 4928, 5260];
+    this._turnoutPoints = [46, 96, 156, 4848, 4928, 5260, 15298, 15382, 15760];
 
     this._jointPositions = this._generateRailJoints();
     this.reset(0);
@@ -21,16 +21,20 @@ export class TrainPhysics {
 
   /**
    * 路線全体のレール継目座標リストを生成
-   *   - turnout_frog : 日暮里・北千住構内の片渡り・両渡り分岐器（トングレール・クロッシング欠線部）
-   *   - expansion_ej : 隅田川橋梁・幹線道路架道橋前後のレール伸縮継目 (EJ)
+   *   - turnout_frog : 日暮里・北千住・松戸構内の片渡り・両渡り分岐器（トングレール・クロッシング欠線部）
+   *   - expansion_ej : 4大河川橋梁（隅田川・荒川・中川・江戸川）＆幹線道路架道橋前後のレール伸縮継目 (EJ)
    *   - standard_25m : 急曲線（R300三河島大カーブ等）および駅ホーム構内の25m定尺レール継目
-   *   - bridge_deck  : 隅田川トラス鉄橋上の無道床枕木・橋桁継目
-   *   - cwr_weld     : 高架直線・緩曲線区間のロングレール (CWR) 溶接部・閉塞絶縁継目 (IJ: 約180m間隔)
+   *   - bridge_deck  : 鋼ワーレントラス鉄橋上の無道床枕木・橋桁継目
+   *   - cwr_weld     : 高架直線・複々線120km/h快走区間のロングレール (CWR) 溶接部・閉塞絶縁継目 (IJ: 約180m間隔)
    */
   _generateRailJoints() {
     const joints = [];
-    // 橋梁前後の実在伸縮継目 (EJ) 位置
-    const ejPoints = [1088, 1116, 2166, 2196, 3882, 4068, 4368, 4394];
+    // 橋梁・架道橋前後の実在伸縮継目 (EJ) 位置
+    const ejPoints = [
+      1088, 1116, 2166, 2196, 3882, 4068, 4368, 4394,
+      5668, 6172, 6708, 6734, 9705, 9735, 10808, 11012,
+      11366, 11394, 13248, 13692, 14206, 14234,
+    ];
     for (const ejD of ejPoints) {
       joints.push({ d: ejD, zoneType: this.route.getTrackZoneAt(ejD).type, jointKind: 'expansion_ej' });
     }
@@ -39,7 +43,8 @@ export class TrainPhysics {
       STATIONS.some((st) => pos >= st.platformStart - 10 && pos <= st.platformEnd + 15);
 
     let d = -230;
-    while (d < 5490) {
+    const maxRouteD = (this.route && this.route.maxD ? this.route.maxD : 16020) - 10;
+    while (d < maxRouteD) {
       const zone = this.route.getTrackZoneAt(d);
       let step = 180.0;
       let jointKind = 'cwr_weld';
@@ -145,7 +150,7 @@ export class TrainPhysics {
 
   /**
    * ATS-P 連続照査速度パターン (km/h) の算出
-   * 現在区間の制限速度、前方650m以内の下位速度制限区間、および北千住終端過走防止パターンを統合照査
+   * 現在区間の制限速度、前方650m以内の下位速度制限区間、および松戸終端過走防止パターンを統合照査
    */
   _computeAtsPatternSpeedKmh(d) {
     const curLimObj = this.route.getSpeedLimitAt(d);
@@ -163,7 +168,7 @@ export class TrainPhysics {
       }
     }
 
-    // 北千住1番線 終端過走防止0km/hパターン（5,200m停止目標の48m奥＝5,248mを終端防護点に設定）
+    // 松戸1番線 終端過走防止0km/hパターン（15,700m停止目標の48m奥＝15,748mを終端防護点に設定）
     const terminalGuardD = ROUTE_TOTAL_LENGTH + 48;
     if (d > terminalGuardD - 620) {
       const remTerm = Math.max(0, terminalGuardD - d);
@@ -171,7 +176,7 @@ export class TrainPhysics {
       if (vTermKmh < patternKmh) patternKmh = vTermKmh;
     }
 
-    return Math.max(0, Math.min(140, patternKmh));
+    return Math.max(0, Math.min(145, patternKmh));
   }
 
   get currentNotch() {

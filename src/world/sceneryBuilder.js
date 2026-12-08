@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import {
   STATIONS,
+  LOCAL_PASSING_STATIONS,
+  RIVER_BRIDGES,
+  isOnAnyRiverBridge,
   LANDMARKS,
   ROUTE_START_BUFFER,
   ROUTE_END_BUFFER,
@@ -609,6 +612,8 @@ export class ScenerySystem {
     this.waterMaterial = null;
     this.oncomingTrains = [];
     this.parallelTrains = [];
+    this.localTrains = [];
+    this.extraClearCorridors = [];
     this.passingTrainState = { intensity: 0, relSpeedKmh: 0, carPulse: 0 };
     this.roadVehicles = [];
     this.vehicleBodyInsts = {};
@@ -624,6 +629,7 @@ export class ScenerySystem {
     this._buildPlatformPassengersAndStaff();
     this._buildSumidaRiverAndTrussBridge();
     this._buildLandmarksAndFreightYard();
+    this._buildMatsudoExtensionScenery();
     this._buildCityscape();
     this._buildOncomingAndParallelTrains();
   }
@@ -659,10 +665,10 @@ export class ScenerySystem {
   }
 
   _buildUrbanGroundAndViaductPiers() {
-    const groundGeo = new THREE.PlaneGeometry(18000, 18000);
+    const groundGeo = new THREE.PlaneGeometry(38000, 38000);
     groundGeo.rotateX(-Math.PI / 2);
     if (this.textures.urbanGround) {
-      this.textures.urbanGround.repeat.set(160, 160);
+      this.textures.urbanGround.repeat.set(320, 320);
     }
     const groundMat = new THREE.MeshStandardMaterial({
       color: this.textures.urbanGround ? 0xd8dce2 : 0x1e2024,
@@ -673,14 +679,21 @@ export class ScenerySystem {
     });
     this.groundMaterial = groundMat;
     const ground = new THREE.Mesh(groundGeo, groundMat);
-    ground.position.set(900, 0, -2200);
+    ground.position.set(5200, 0, -6400);
     ground.receiveShadow = true;
     this.group.add(ground);
 
     const pierLocations = [];
-    for (let d = 110; d <= 5450; d += 28) {
-      if (d > LANDMARKS.sumidaBridgeStart - 12 && d < LANDMARKS.sumidaBridgeEnd + 12) continue;
+    for (let d = 110; d <= ROUTE_END_BUFFER - 50; d += 28) {
+      if (isOnAnyRiverBridge(d, 12)) continue;
       pierLocations.push(d);
+    }
+
+    const localPierLocations = [];
+    for (let d = 6780; d <= ROUTE_END_BUFFER - 60; d += 32) {
+      if (isOnAnyRiverBridge(d, 12)) continue;
+      if (d >= 12320 && d <= 12680) continue; // 金町立体交差の本線跨ぎ部は専用門型ラーメン橋脚で支持
+      localPierLocations.push(d);
     }
 
     const pierGeo = new THREE.BoxGeometry(0.85, 1.0, 0.85);
@@ -690,7 +703,11 @@ export class ScenerySystem {
       roughness: 0.9,
       metalness: 0.04,
     });
-    const pierInst = new THREE.InstancedMesh(pierGeo, pierMat, pierLocations.length * 2);
+    const pierInst = new THREE.InstancedMesh(
+      pierGeo,
+      pierMat,
+      (pierLocations.length + localPierLocations.length) * 2
+    );
 
     const dummy = new THREE.Object3D();
     let idx = 0;
@@ -709,13 +726,32 @@ export class ScenerySystem {
         pierInst.setMatrixAt(idx++, dummy.matrix);
       }
     }
+
+    for (const d of localPierLocations) {
+      const p0 = this.route.getJobanLocalTrackPoint(d, 0);
+      const p1 = this.route.getJobanLocalTrackPoint(d, 1);
+      const midPos = p0.position.clone().add(p1.position).multiplyScalar(0.5);
+      const halfSpan = p0.position.distanceTo(p1.position) * 0.5 + 1.85;
+      const h = Math.max(1.0, midPos.y - 1.45);
+      const yaw = Math.atan2(p0.tangent.x, p0.tangent.z);
+
+      for (const sx of [-halfSpan, halfSpan]) {
+        dummy.position.copy(midPos).addScaledVector(p0.right, sx);
+        dummy.position.y = h * 0.5;
+        dummy.scale.set(0.92, h, 0.92);
+        dummy.rotation.set(0, yaw, 0);
+        dummy.updateMatrix();
+        pierInst.setMatrixAt(idx++, dummy.matrix);
+      }
+    }
+
     pierInst.count = idx;
     pierInst.instanceMatrix.needsUpdate = true;
     this.group.add(pierInst);
   }
 
   /**
-   * 高架下の幹線道路4本（尾竹橋通り・明治通り・国道4号日光街道・墨堤通り）＋高架脇側道＋街路灯・電柱・街路樹＋双方向走行車両群
+   * 高架下の幹線道路8本（尾竹橋通り・明治通り・国道4号・墨堤通り・平和橋通り・環七通り・国道6号水戸街道・松戸街道）＋側道＋走行車両群
    */
   _buildArterialRoadsAndTraffic() {
     const rng = mulberry32(531231);
@@ -743,6 +779,10 @@ export class ScenerySystem {
       { name: '明治通り', d: 2180, skew: -0.18, width: 26.0, length: 580 },
       { name: '国道4号・日光街道', d: 3130, skew: 0.15, width: 28.0, length: 620 },
       { name: '墨堤通り', d: 4310, skew: -0.10, width: 20.0, length: 500 },
+      { name: '平和橋通り', d: 6720, skew: 0.14, width: 22.0, length: 540 },
+      { name: '環七通り（都道318号）', d: 9720, skew: -0.08, width: 30.0, length: 660 },
+      { name: '国道6号・水戸街道', d: 11380, skew: 0.22, width: 28.0, length: 620 },
+      { name: '松戸街道・県道5号', d: 14220, skew: -0.16, width: 22.0, length: 540 },
     ];
 
     const lampItems = [];
@@ -1690,8 +1730,8 @@ export class ScenerySystem {
           sideIdx.push(s0, s0 + 1, s1, s0 + 1, s1 + 1, s1);
         }
       } else {
-        // 島式ホーム（日暮里3・4番線、三河島1・2番線、南千住1・2番線）
-        const upOffset = this.route.getUpTrackOffset(d);
+        // 島式ホーム（日暮里3・4番線、三河島1・2番線、南千住1・2番線、松戸1・2番線）
+        const upOffset = st.rightEdgeTrackOffset ?? this.route.getUpTrackOffset(d);
         const xDownEdge = 1.62;
         const xUpEdge = Math.max(5.2, upOffset - 1.62);
         const xMid = (xDownEdge + xUpEdge) * 0.5;
@@ -2515,9 +2555,10 @@ export class ScenerySystem {
       const centerLat = isLeft ? -4.55 : 4.85;
       const midPlatD = (st.platformStart + st.platformEnd) * 0.5;
       const facilityOffsets = [midPlatD - 48, midPlatD + 36];
-      const density = st.id === 'kitasenju' || st.id === 'nippori' ? 0.78 : 0.52;
+      const density =
+        st.id === 'kitasenju' || st.id === 'nippori' || st.id === 'matsudo' ? 0.78 : 0.52;
 
-      // 1. 黄色い点字ブロックの内側（線路中心から ±2.45m〜±3.45m）で乗車位置に並ぶ乗客
+      // 1. 黄色い点字ブロックの内側で乗車位置に並ぶ乗客
       for (let d = st.platformStart + 14; d <= st.platformEnd - 10; d += 4.8) {
         if (
           Math.abs(d - facilityOffsets[0]) < 8.5 ||
@@ -2544,7 +2585,6 @@ export class ScenerySystem {
             .addScaledVector(f.tangent, alongJitter);
           p.y = f.position.y + 1.10;
 
-          // 線路側（到着する列車方向）を自然に向くヨー角
           const faceTrackYaw = trackYaw + (isLeft ? Math.PI * 0.42 : -Math.PI * 0.42) + (rng() - 0.5) * 0.32;
           standingItems.push({
             x: p.x,
@@ -2556,9 +2596,9 @@ export class ScenerySystem {
           });
         }
 
-        // 島式ホーム（日暮里・三河島・南千住）の反対側（上り線側）で上り列車を待つ乗客
+        // 島式ホームの反対側で上り/待避列車を待つ乗客
         if (!isLeft && rng() < density * 0.62) {
-          const upOff = this.route.getUpTrackOffset(d);
+          const upOff = st.rightEdgeTrackOffset ?? this.route.getUpTrackOffset(d);
           const upLat = Math.max(5.5, upOff - 2.52 - rng() * 0.45);
           const pUp = f.position.clone().addScaledVector(r, upLat);
           pUp.y = f.position.y + 1.10;
@@ -2589,14 +2629,14 @@ export class ScenerySystem {
             x: sp.x,
             y: sp.y,
             z: sp.z,
-            rotY: trackYaw + Math.PI, // 進行方向手前側（負のtangent方向）を向くベンチ座面
+            rotY: trackYaw + Math.PI,
             scaleY: 0.95 + rng() * 0.08,
             color: attirePalette[Math.floor(rng() * attirePalette.length)],
           });
         }
       }
 
-      // 3. ホーム安全確認を行う制帽着用のJR駅員（停止目標手前 ＆ ホーム中ほど）
+      // 3. ホーム安全確認を行う制帽着用のJR駅員
       for (const staffD of [st.stopDistance - 11.5, midPlatD + 6.0]) {
         if (staffD < st.platformStart + 6 || staffD > st.platformEnd - 4) continue;
         const sf = this.route.getFrameAt(staffD);
@@ -2650,6 +2690,48 @@ export class ScenerySystem {
           y: pt.position.y + 1.10,
           z: pt.position.z,
           rotY: trackYaw + (rng() - 0.5),
+          scaleY: 0.95 + rng() * 0.1,
+          color: attirePalette[Math.floor(rng() * attirePalette.length)],
+        });
+      }
+    }
+
+    // 5. 常磐緩行線 通過3駅（綾瀬・亀有・金町）＆ 松戸3〜6番線ホームの乗客シルエット（追加ドローコール0！）
+    for (const lst of LOCAL_PASSING_STATIONS) {
+      for (let d = lst.platformStart + 14; d <= lst.platformEnd - 14; d += 8.5) {
+        if (rng() > 0.58) continue;
+        const f = this.route.getFrameAt(d);
+        const r = new THREE.Vector3().crossVectors(f.tangent, WORLD_UP).normalize();
+        const trackYaw = Math.atan2(f.tangent.x, f.tangent.z);
+        const lat = rng() < 0.55 ? -9.45 : -13.35;
+        const p = f.position.clone().addScaledVector(r, lat);
+        p.y = f.position.y + 1.10;
+        standingItems.push({
+          x: p.x,
+          y: p.y,
+          z: p.z,
+          rotY: trackYaw + (lat > -11.4 ? Math.PI * 0.5 : -Math.PI * 0.5),
+          scaleY: 0.95 + rng() * 0.1,
+          color: attirePalette[Math.floor(rng() * attirePalette.length)],
+        });
+      }
+    }
+
+    const matSt = STATIONS.find((s) => s.id === 'matsudo');
+    if (matSt) {
+      for (let d = matSt.platformStart + 16; d <= matSt.platformEnd - 14; d += 8.5) {
+        if (rng() > 0.62) continue;
+        const f = this.route.getFrameAt(d);
+        const r = new THREE.Vector3().crossVectors(f.tangent, WORLD_UP).normalize();
+        const trackYaw = Math.atan2(f.tangent.x, f.tangent.z);
+        const lat = rng() < 0.5 ? 16.6 : 24.4;
+        const p = f.position.clone().addScaledVector(r, lat);
+        p.y = f.position.y + 1.10;
+        standingItems.push({
+          x: p.x,
+          y: p.y,
+          z: p.z,
+          rotY: trackYaw - Math.PI * 0.5,
           scaleY: 0.95 + rng() * 0.1,
           color: attirePalette[Math.floor(rng() * attirePalette.length)],
         });
@@ -3406,6 +3488,841 @@ export class ScenerySystem {
     }
   }
 
+  /**
+   * 多径間下路曲弦ワーレントラス橋を全径間 1 つの結合 BufferGeometry メッシュとして高速生成するヘルパー
+   */
+  _buildMergedWarrenTrussBridge(bStart, bEnd, numSpans, trussColor, pierMat, opts = {}) {
+    const panels = opts.panelsPerSpan || 8;
+    const leftSideX = opts.leftSideX ?? -3.45;
+    const rightSideX = opts.rightSideX ?? 7.25;
+    const trussWidth = rightSideX - leftSideX;
+    const centerX = (leftSideX + rightSideX) * 0.5;
+    const totalLen = bEnd - bStart;
+    const spanLen = totalLen / numSpans;
+
+    const strutGeos = [];
+    const pierGeos = [];
+    const dummy = new THREE.Object3D();
+
+    const pushBeam = (pA, pB, thickness = 0.38) => {
+      const diff = new THREE.Vector3().subVectors(pB, pA);
+      const len = diff.length();
+      if (len < 0.02) return;
+      const g = new THREE.BoxGeometry(thickness, thickness, len);
+      dummy.position.addVectors(pA, pB).multiplyScalar(0.5);
+      dummy.scale.set(1, 1, 1);
+      dummy.lookAt(pB);
+      dummy.updateMatrix();
+      g.applyMatrix4(dummy.matrix);
+      strutGeos.push(g);
+    };
+
+    const topHeightAt = (panelIdx) => {
+      const u = panelIdx / panels;
+      if (panelIdx === 0 || panelIdx === panels) return 0.22;
+      return 6.45 + Math.sin(u * Math.PI) * 3.55;
+    };
+
+    for (let s = 0; s < numSpans; s++) {
+      const s0 = bStart + s * spanLen;
+      const s1 = s0 + spanLen;
+      const panelLen = (s1 - s0) / panels;
+
+      for (let i = 0; i < panels; i++) {
+        const dA = s0 + i * panelLen;
+        const dB = s0 + (i + 1) * panelLen;
+        const fA = this.route.getFrameAt(dA);
+        const fB = this.route.getFrameAt(dB);
+        const rA = new THREE.Vector3().crossVectors(fA.tangent, WORLD_UP).normalize();
+        const rB = new THREE.Vector3().crossVectors(fB.tangent, WORLD_UP).normalize();
+        const hTopA = topHeightAt(i);
+        const hTopB = topHeightAt(i + 1);
+
+        for (const sideX of [leftSideX, rightSideX]) {
+          const botA = fA.position.clone().addScaledVector(rA, sideX).addScaledVector(WORLD_UP, -0.35);
+          const botB = fB.position.clone().addScaledVector(rB, sideX).addScaledVector(WORLD_UP, -0.35);
+          const topA = fA.position.clone().addScaledVector(rA, sideX).addScaledVector(WORLD_UP, hTopA);
+          const topB = fB.position.clone().addScaledVector(rB, sideX).addScaledVector(WORLD_UP, hTopB);
+
+          pushBeam(botA, botB, 0.46);
+          if (i === 0) {
+            pushBeam(botA, topB, 0.50);
+          } else if (i === panels - 1) {
+            pushBeam(topA, botB, 0.50);
+          } else {
+            pushBeam(topA, topB, 0.46);
+            if (i % 2 === 1) pushBeam(botA, topB, 0.34);
+            else pushBeam(topA, botB, 0.34);
+          }
+          if (i > 0) pushBeam(botA, topA, 0.28);
+        }
+
+        if (i > 0) {
+          const topLeft = fA.position.clone().addScaledVector(rA, leftSideX).addScaledVector(WORLD_UP, hTopA);
+          const topRight = fA.position.clone().addScaledVector(rA, rightSideX).addScaledVector(WORLD_UP, hTopA);
+          pushBeam(topLeft, topRight, 0.36);
+
+          if (i < panels - 1) {
+            const nextLeft = fB.position.clone().addScaledVector(rB, leftSideX).addScaledVector(WORLD_UP, hTopB);
+            const nextRight = fB.position.clone().addScaledVector(rB, rightSideX).addScaledVector(WORLD_UP, hTopB);
+            pushBeam(topLeft, nextRight, 0.20);
+            pushBeam(topRight, nextLeft, 0.20);
+          }
+        }
+      }
+    }
+
+    for (let s = 0; s <= numSpans; s++) {
+      const pierD = bStart + s * spanLen;
+      const pf = this.route.getFrameAt(pierD);
+      const pr = new THREE.Vector3().crossVectors(pf.tangent, WORLD_UP).normalize();
+      const pierH = Math.max(4.0, pf.position.y + 1.5);
+      const pg = new THREE.BoxGeometry(trussWidth + 3.0, pierH, 2.8);
+      dummy.quaternion.setFromRotationMatrix(
+        new THREE.Matrix4().makeBasis(pr, WORLD_UP, pf.tangent.clone().negate())
+      );
+      dummy.position.copy(pf.position).addScaledVector(pr, centerX);
+      dummy.position.y = (pf.position.y - 1.2) * 0.5;
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      pg.applyMatrix4(dummy.matrix);
+      pierGeos.push(pg);
+    }
+
+    const trussMat = new THREE.MeshStandardMaterial({
+      color: trussColor,
+      metalness: 0.62,
+      roughness: 0.44,
+      envMapIntensity: 1.22,
+    });
+
+    if (strutGeos.length > 0) {
+      const trussMesh = new THREE.Mesh(mergeBufferGeos(strutGeos), trussMat);
+      trussMesh.castShadow = true;
+      trussMesh.receiveShadow = true;
+      this.group.add(trussMesh);
+    }
+    if (pierGeos.length > 0) {
+      const pierMesh = new THREE.Mesh(mergeBufferGeos(pierGeos), pierMat);
+      pierMesh.receiveShadow = true;
+      this.group.add(pierMesh);
+    }
+  }
+
+  /**
+   * 北千住〜松戸 延伸区間（5.2km .. 15.7km）の実在風景・複々線施設・河川橋梁・車両基地・松戸複合駅：
+   * 1. 荒川放水路・綾瀬川 6連鋼ワーレントラス橋梁 ＆ 広大な緑地河川敷・堤防・並走TX/東武橋梁
+   * 2. 小菅立体交差（東武スカイツリーライン複々線＆首都高中央環状線C2高架橋のオーバークロス）
+   * 3. 千代田線・常磐緩行線 地下トンネル抗口ポータル＆U字擁壁アプローチ (d = 6420..6820m)
+   * 4. 常磐緩行線 通過3駅（JL19 綾瀬・JL20 亀有・JL21 金町）島式ホーム・駅名標・橋上駅舎
+   * 5. 金町駅前 41階建て超高層「ヴィナシス金町タワーレジデンス」＆ JR貨物 金町駅・新金貨物線ヤード
+   * 6. 中川橋梁（2連鋼トラス）＆ 江戸川橋梁（東京都・千葉県境 5連赤錆色鋼トラス＋広大河川敷）
+   * 7. 金町東側の常磐緩行線オーバークロス立体交差・門型ラーメン橋脚 (d = 12340..12620m)
+   * 8. JR東日本 松戸車両センター（検修庫＋エメラルド帯 E233系2000番台 留置編成×2本）
+   * 9. JJ06 松戸駅 複合ターミナル（2番線中線 E231系留置・3〜6番線ホーム・京成松戸線ジェントルピンク駅舎・アトレ松戸駅ビル）
+   */
+  _buildMatsudoExtensionScenery() {
+    const extGroup = new THREE.Group();
+
+    const bankMat = new THREE.MeshStandardMaterial({
+      color: 0x74787c,
+      map: this.textures.concrete.map,
+      roughness: 0.88,
+    });
+    const floodplainMat = new THREE.MeshStandardMaterial({
+      color: 0x3b5836,
+      roughness: 0.94,
+      metalness: 0.02,
+    });
+    const darkPortalMat = new THREE.MeshBasicMaterial({ color: 0x05070a });
+    const canopyMat = new THREE.MeshStandardMaterial({
+      color: 0x434b54,
+      roughness: 0.52,
+      metalness: 0.42,
+    });
+    const pillarMat = new THREE.MeshStandardMaterial({
+      color: 0x2c323a,
+      roughness: 0.46,
+      metalness: 0.65,
+    });
+    const ledMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(2.2, 2.25, 2.4),
+    });
+
+    // ---- 1. 3大河川（荒川・中川・江戸川）の水面・緑地河川敷・堤防・多連ワーレントラス橋梁 ----
+    const buildRiverAndBridge = (bridgeDef, opts = {}) => {
+      const bStart = bridgeDef.start;
+      const bEnd = bridgeDef.end;
+      const midD = (bStart + bEnd) * 0.5;
+      const midFrame = this.route.getFrameAt(midD);
+      const horizRight = new THREE.Vector3().crossVectors(midFrame.tangent, WORLD_UP).normalize();
+      const bridgeQuat = new THREE.Quaternion().setFromRotationMatrix(
+        new THREE.Matrix4().makeBasis(horizRight, WORLD_UP, midFrame.tangent.clone().negate())
+      );
+      const totalSpan = bEnd - bStart;
+      const waterAlong = opts.waterAlong || bridgeDef.waterWidth;
+
+      // 水面メッシュ（隅田川と共通の法線リップルアニメーション材質を再利用）
+      const riverGeo = new THREE.PlaneGeometry(2800, waterAlong, 1, 1);
+      riverGeo.rotateX(-Math.PI / 2);
+      const riverMesh = new THREE.Mesh(riverGeo, this.waterMaterial);
+      riverMesh.quaternion.copy(bridgeQuat);
+      riverMesh.position.set(midFrame.position.x, 1.15, midFrame.position.z);
+      riverMesh.receiveShadow = true;
+      extGroup.add(riverMesh);
+
+      // 荒川・江戸川特有の広大な緑の河川敷（野球場・芝生広場帯）
+      if (opts.floodplainMargin > 0) {
+        const fpDepth = opts.floodplainMargin;
+        for (const sideSign of [-1, 1]) {
+          const fpD = midD + sideSign * (waterAlong * 0.5 + fpDepth * 0.5 - 4);
+          const fpf = this.route.getFrameAt(fpD);
+          const fp = new THREE.Mesh(new THREE.BoxGeometry(2800, 1.4, fpDepth), floodplainMat);
+          fp.quaternion.copy(bridgeQuat);
+          fp.position.set(fpf.position.x, 0.85, fpf.position.z);
+          fp.receiveShadow = true;
+          extGroup.add(fp);
+        }
+      }
+
+      // 両岸のスーパー堤防（コンクリート護岸）
+      for (const bankD of [bStart - 10, bEnd + 10]) {
+        const bf = this.route.getFrameAt(bankD);
+        const bank = new THREE.Mesh(new THREE.BoxGeometry(2800, 5.4, 20), bankMat);
+        bank.quaternion.copy(bridgeQuat);
+        bank.position.set(bf.position.x, 2.5, bf.position.z);
+        bank.receiveShadow = true;
+        extGroup.add(bank);
+      }
+
+      // 常磐快速線 複線下路曲弦ワーレントラス橋梁
+      this._buildMergedWarrenTrussBridge(
+        bStart,
+        bEnd,
+        bridgeDef.spans,
+        bridgeDef.color,
+        bankMat,
+        { panelsPerSpan: 8 }
+      );
+
+      // 並走する常磐緩行線・TX/東武線の隣接橋梁ガーダー
+      if (opts.parallelBridgeLat !== undefined) {
+        const pGirderMat = new THREE.MeshStandardMaterial({
+          color: opts.parallelColor || 0x5c727e,
+          metalness: 0.55,
+          roughness: 0.48,
+        });
+        const pDeck = new THREE.Mesh(
+          new THREE.BoxGeometry(8.8, 2.4, totalSpan + 24),
+          pGirderMat
+        );
+        pDeck.quaternion.copy(bridgeQuat);
+        pDeck.position
+          .copy(midFrame.position)
+          .addScaledVector(horizRight, opts.parallelBridgeLat)
+          .addScaledVector(WORLD_UP, -0.85);
+        extGroup.add(pDeck);
+      }
+    };
+
+    const arakawaDef = RIVER_BRIDGES.find((b) => b.id === 'arakawa');
+    const nakagawaDef = RIVER_BRIDGES.find((b) => b.id === 'nakagawa');
+    const edogawaDef = RIVER_BRIDGES.find((b) => b.id === 'edogawa');
+
+    if (arakawaDef) {
+      buildRiverAndBridge(arakawaDef, {
+        waterAlong: 270,
+        floodplainMargin: 118,
+        parallelBridgeLat: 24.5,
+        parallelColor: 0x62788a,
+      });
+    }
+    if (nakagawaDef) {
+      buildRiverAndBridge(nakagawaDef, {
+        waterAlong: 155,
+        floodplainMargin: 24,
+        parallelBridgeLat: -8.9,
+        parallelColor: 0x4b7466,
+      });
+    }
+    if (edogawaDef) {
+      // 江戸川橋梁：快速線の右側（+11.5m）にも常磐緩行線の5連トラス橋が並走する壮観な複々線渡河！
+      buildRiverAndBridge(edogawaDef, {
+        waterAlong: 240,
+        floodplainMargin: 98,
+      });
+      this._buildMergedWarrenTrussBridge(
+        edogawaDef.start,
+        edogawaDef.end,
+        edogawaDef.spans,
+        0x557a6e,
+        bankMat,
+        { leftSideX: 8.15, rightSideX: 14.85, panelsPerSpan: 8 }
+      );
+    }
+
+    // ---- 2. 小菅立体交差（東武スカイツリーライン複々線＆首都高中央環状線 C2 高架橋オーバークロス, d = 6330m） ----
+    {
+      const kosugeD = 6330;
+      const kf = this.route.getFrameAt(kosugeD);
+      const kr = new THREE.Vector3().crossVectors(kf.tangent, WORLD_UP).normalize();
+      const skewAngle = 0.42;
+      const crossDir = kr
+        .clone()
+        .multiplyScalar(Math.cos(skewAngle))
+        .addScaledVector(kf.tangent, Math.sin(skewAngle))
+        .normalize();
+      const perpNormal = new THREE.Vector3(-crossDir.z, 0, crossDir.x).normalize();
+      const kQuat = new THREE.Quaternion().setFromRotationMatrix(
+        new THREE.Matrix4().makeBasis(crossDir, WORLD_UP, perpNormal)
+      );
+
+      // 首都高 C2 高架箱桁＋緑色遮音壁（上段 +8.6m）＆ 東武伊勢崎線 鋼プレートガーダー（+6.9m）
+      const c2Deck = new THREE.Mesh(
+        new THREE.BoxGeometry(520, 2.2, 18.5),
+        bankMat
+      );
+      c2Deck.quaternion.copy(kQuat);
+      c2Deck.position.copy(kf.position).addScaledVector(WORLD_UP, 8.6);
+      c2Deck.castShadow = true;
+      extGroup.add(c2Deck);
+
+      const soundWallMat = new THREE.MeshStandardMaterial({
+        color: 0x3d6b56,
+        roughness: 0.62,
+        metalness: 0.25,
+      });
+      for (const wz of [-8.9, 8.9]) {
+        const sw = new THREE.Mesh(new THREE.BoxGeometry(520, 2.6, 0.35), soundWallMat);
+        sw.quaternion.copy(kQuat);
+        sw.position
+          .copy(kf.position)
+          .addScaledVector(WORLD_UP, 10.7)
+          .addScaledVector(perpNormal, wz);
+        extGroup.add(sw);
+      }
+
+      const tobuGirder = new THREE.Mesh(
+        new THREE.BoxGeometry(520, 1.75, 13.5),
+        new THREE.MeshStandardMaterial({ color: 0x8c4a3c, metalness: 0.52, roughness: 0.48 })
+      );
+      tobuGirder.quaternion.copy(kQuat);
+      tobuGirder.position
+        .copy(kf.position)
+        .addScaledVector(WORLD_UP, 6.85)
+        .addScaledVector(perpNormal, -21.0);
+      tobuGirder.castShadow = true;
+      extGroup.add(tobuGirder);
+
+      this.extraClearCorridors.push({
+        centerPos: kf.position.clone(),
+        perpNormal,
+        halfClearWidth: 34,
+      });
+    }
+
+    // ---- 3. 千代田線・常磐緩行線 地下トンネル抗口ポータル＆U字擁壁アプローチ (d = 6420..6820m) ----
+    {
+      const pf = this.route.getFrameAt(6422);
+      const pr = new THREE.Vector3().crossVectors(pf.tangent, WORLD_UP).normalize();
+      const pq = new THREE.Quaternion().setFromRotationMatrix(
+        new THREE.Matrix4().makeBasis(pr, WORLD_UP, pf.tangent.clone().negate())
+      );
+
+      const headwall = new THREE.Mesh(new THREE.BoxGeometry(10.6, 6.8, 3.2), bankMat);
+      headwall.quaternion.copy(pq);
+      headwall.position
+        .copy(pf.position)
+        .addScaledVector(pr, -8.9)
+        .addScaledVector(WORLD_UP, -2.4);
+      extGroup.add(headwall);
+
+      // 複線シールド/ボックス抗口の暗闇開口部
+      for (const bx of [-7.0, -10.8]) {
+        const bore = new THREE.Mesh(new THREE.BoxGeometry(3.3, 4.6, 0.4), darkPortalMat);
+        bore.quaternion.copy(pq);
+        bore.position
+          .copy(pf.position)
+          .addScaledVector(pr, bx)
+          .addScaledVector(pf.tangent, 1.65)
+          .addScaledVector(WORLD_UP, -3.1);
+        extGroup.add(bore);
+      }
+
+      // 地上高架へ駆け上がるU字コンクリート擁壁 (6425..6805m)
+      const uWallGeos = [];
+      const uDummy = new THREE.Object3D();
+      for (let d = 6435; d <= 6805; d += 20) {
+        const rf = this.route.getFrameAt(d);
+        const rr = new THREE.Vector3().crossVectors(rf.tangent, WORLD_UP).normalize();
+        uDummy.quaternion.setFromRotationMatrix(
+          new THREE.Matrix4().makeBasis(rr, WORLD_UP, rf.tangent.clone().negate())
+        );
+        const locInfo = this.route.getJobanLocalLateralAndY(d, 0);
+        const baseOffY = locInfo ? locInfo.offY : 0;
+        for (const wx of [-4.9, -12.9]) {
+          const wg = new THREE.BoxGeometry(0.42, 3.2, 20.4);
+          uDummy.position
+            .copy(rf.position)
+            .addScaledVector(rr, wx)
+            .addScaledVector(WORLD_UP, baseOffY + 0.6);
+          uDummy.updateMatrix();
+          wg.applyMatrix4(uDummy.matrix);
+          uWallGeos.push(wg);
+        }
+      }
+      if (uWallGeos.length > 0) {
+        extGroup.add(new THREE.Mesh(mergeBufferGeos(uWallGeos), bankMat));
+      }
+    }
+
+    // ---- 4. 常磐緩行線 通過3駅（JL19 綾瀬・JL20 亀有・JL21 金町）島式ホーム・駅名標・橋上駅舎 ----
+    const platConcreteMat = new THREE.MeshStandardMaterial({
+      color: 0xbec4cc,
+      map: this.textures.concrete.map,
+      roughness: 0.82,
+    });
+    const yellowBrailleMat = new THREE.MeshStandardMaterial({
+      color: 0xe5b822,
+      roughness: 0.65,
+    });
+
+    const batchPlatGeos = [];
+    const batchBrailleGeos = [];
+    const batchCanopyGeos = [];
+    const batchLedGeos = [];
+    const batchPillarGeos = [];
+    const batchBankGeos = [];
+    const batchPinkGeos = [];
+    const bDummy = new THREE.Object3D();
+
+    const pushTransformedBox = (bucket, w, h, dz, pos, quat) => {
+      const g = new THREE.BoxGeometry(w, h, dz);
+      bDummy.position.copy(pos);
+      bDummy.quaternion.copy(quat);
+      bDummy.scale.set(1, 1, 1);
+      bDummy.updateMatrix();
+      g.applyMatrix4(bDummy.matrix);
+      bucket.push(g);
+    };
+
+    for (const lst of LOCAL_PASSING_STATIONS) {
+      const signTex = createStationSignTexture(lst);
+      const signMat = new THREE.MeshStandardMaterial({
+        map: signTex,
+        emissive: new THREE.Color(0xffffff),
+        emissiveMap: signTex,
+        emissiveIntensity: 0.92,
+        roughness: 0.35,
+      });
+      const signGeos = [];
+
+      const segLen = 12;
+      for (let d = lst.platformStart; d < lst.platformEnd; d += segLen) {
+        const midD = Math.min(d + segLen * 0.5, lst.platformEnd);
+        const curLen = Math.min(segLen, lst.platformEnd - d) + 0.15;
+        const f = this.route.getFrameAt(midD);
+        const r = new THREE.Vector3().crossVectors(f.tangent, WORLD_UP).normalize();
+        const q = new THREE.Quaternion().setFromRotationMatrix(
+          new THREE.Matrix4().makeBasis(r, WORLD_UP, f.tangent.clone().negate())
+        );
+
+        // 島式ホーム床版 (lat = -8.62 .. -14.18m, 幅 5.56m, 中心 -11.40m)
+        pushTransformedBox(
+          batchPlatGeos,
+          5.56,
+          1.12,
+          curLen,
+          f.position.clone().addScaledVector(r, -11.4).addScaledVector(WORLD_UP, 0.54),
+          q
+        );
+
+        // 両端の黄色い点字ブロック帯
+        for (const bx of [-8.95, -13.85]) {
+          pushTransformedBox(
+            batchBrailleGeos,
+            0.32,
+            0.03,
+            curLen,
+            f.position.clone().addScaledVector(r, bx).addScaledVector(WORLD_UP, 1.11),
+            q
+          );
+        }
+
+        // ホーム上屋屋根＋支柱＋LED照明ライン
+        if (midD > lst.platformStart + 16 && midD < lst.platformEnd - 16) {
+          pushTransformedBox(
+            batchCanopyGeos,
+            5.9,
+            0.24,
+            curLen,
+            f.position.clone().addScaledVector(r, -11.4).addScaledVector(WORLD_UP, 4.35),
+            q
+          );
+          pushTransformedBox(
+            batchLedGeos,
+            0.16,
+            0.06,
+            curLen * 0.85,
+            f.position.clone().addScaledVector(r, -9.6).addScaledVector(WORLD_UP, 4.2),
+            q
+          );
+
+          if (Math.round(d - lst.platformStart) % 24 === 0) {
+            pushTransformedBox(
+              batchPillarGeos,
+              0.26,
+              3.3,
+              0.26,
+              f.position.clone().addScaledVector(r, -11.4).addScaledVector(WORLD_UP, 2.7),
+              q
+            );
+          }
+
+          // JR東日本 エメラルド帯＋JLナンバリング吊下駅名標（快速線側から読める！）
+          if (Math.abs((d - lst.platformStart) % 48) < segLen) {
+            pushTransformedBox(
+              signGeos,
+              0.12,
+              0.72,
+              2.65,
+              f.position.clone().addScaledVector(r, -9.85).addScaledVector(WORLD_UP, 3.55),
+              q
+            );
+          }
+        }
+      }
+      if (signGeos.length > 0) {
+        extGroup.add(new THREE.Mesh(mergeBufferGeos(signGeos), signMat));
+      }
+
+      // 駅前高架下・橋上コンコース駅舎
+      const cf = this.route.getFrameAt(lst.centerD);
+      const cr = new THREE.Vector3().crossVectors(cf.tangent, WORLD_UP).normalize();
+      const cq = new THREE.Quaternion().setFromRotationMatrix(
+        new THREE.Matrix4().makeBasis(cr, WORLD_UP, cf.tangent.clone().negate())
+      );
+      const stHouse = new THREE.Mesh(
+        createCleanRoofBoxGeo(18, 12.5, 48, 0, 6.25, 0, { uRepeatX: 1, uRepeatZ: 2 }),
+        this._getOrCreateBuildingMaterial(2)
+      );
+      stHouse.quaternion.copy(cq);
+      stHouse.position.copy(cf.position).addScaledVector(cr, -24.5);
+      stHouse.position.y = 0;
+      extGroup.add(stHouse);
+    }
+
+    // ---- 5. 金町駅前ランドマーク「ヴィナシス金町タワーレジデンス (41F, 138m)」＆ 新金貨物線・金町貨物ヤード ----
+    {
+      const vf = this.route.getFrameAt(11760);
+      const vr = new THREE.Vector3().crossVectors(vf.tangent, WORLD_UP).normalize();
+      const vq = new THREE.Quaternion().setFromRotationMatrix(
+        new THREE.Matrix4().makeBasis(vr, WORLD_UP, vf.tangent.clone().negate())
+      );
+
+      // ヴィナシス金町：商業基壇（マルエツ・図書館）＋アイボリー41階超高層タワーマンション
+      const vinasisGeo = mergeBufferGeos([
+        createCleanRoofBoxGeo(44, 22, 62, 0, 11, 0, { uRepeatX: 2, uRepeatZ: 3, vMin: 0.0, vMax: 0.45 }),
+        createCleanRoofBoxGeo(29, 116, 34, -2, 80, 0, { uRepeatX: 2, uRepeatZ: 2, vMin: 0.12, vMax: 0.895 }),
+        createCleanRoofBoxGeo(18, 5, 20, -2, 140.5, 0, { vMin: 0.82, vMax: 0.905 }),
+      ]);
+      const vinasisTower = new THREE.Mesh(vinasisGeo, this._getOrCreateBuildingMaterial(0));
+      vinasisTower.quaternion.copy(vq);
+      vinasisTower.position.copy(vf.position).addScaledVector(vr, 56);
+      vinasisTower.position.y = 0;
+      vinasisTower.castShadow = true;
+      extGroup.add(vinasisTower);
+
+      const vBeaconMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 0.12, 0.08) });
+      const vBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 8), vBeaconMat);
+      vBeacon.position.set(vinasisTower.position.x, 144.2, vinasisTower.position.z);
+      extGroup.add(vBeacon);
+      this.obstructionLights.push({ mat: vBeaconMat, phase: 2.1 });
+
+      // 金町駅南側：新金貨物線（新小岩信号場方面分岐）側線ヤード＆EF65形電気機関車＋コンテナ貨車 (d = 11580..11980m)
+      const kfMid = this.route.getFrameAt(11780);
+      const kfRight = new THREE.Vector3().crossVectors(kfMid.tangent, WORLD_UP).normalize();
+      const kfQuat = new THREE.Quaternion().setFromRotationMatrix(
+        new THREE.Matrix4().makeBasis(kfRight, WORLD_UP, kfMid.tangent.clone().negate())
+      );
+      const freightPad = new THREE.Mesh(
+        new THREE.BoxGeometry(22, 0.45, 410),
+        new THREE.MeshStandardMaterial({ color: 0x383c42, roughness: 0.92 })
+      );
+      freightPad.quaternion.copy(kfQuat);
+      freightPad.position.copy(kfMid.position).addScaledVector(kfRight, 18.5);
+      freightPad.position.y = kfMid.position.y - 0.55;
+      extGroup.add(freightPad);
+
+      // EF65 国鉄特急色ブルー機関車 ＋ コキ貨車列
+      const efBlueMat = new THREE.MeshStandardMaterial({ color: 0x1c4587, metalness: 0.45, roughness: 0.4 });
+      const kokiContainerMat = new THREE.MeshStandardMaterial({ color: 0x7c1f3a, roughness: 0.62 });
+      const locoF = this.route.getFrameAt(11885);
+      const locoR = new THREE.Vector3().crossVectors(locoF.tangent, WORLD_UP).normalize();
+      const locoQ = new THREE.Quaternion().setFromRotationMatrix(
+        new THREE.Matrix4().makeBasis(locoR, WORLD_UP, locoF.tangent.clone().negate())
+      );
+      const ef65 = new THREE.Mesh(new THREE.BoxGeometry(2.85, 3.55, 16.5), efBlueMat);
+      ef65.quaternion.copy(locoQ);
+      ef65.position.copy(locoF.position).addScaledVector(locoR, 12.2).addScaledVector(WORLD_UP, 1.9);
+      extGroup.add(ef65);
+
+      const contGeos = [];
+      for (let cd = 11640; cd <= 11855; cd += 20.5) {
+        const cf = this.route.getFrameAt(cd);
+        const cr = new THREE.Vector3().crossVectors(cf.tangent, WORLD_UP).normalize();
+        const cq = new THREE.Quaternion().setFromRotationMatrix(
+          new THREE.Matrix4().makeBasis(cr, WORLD_UP, cf.tangent.clone().negate())
+        );
+        pushTransformedBox(
+          contGeos,
+          2.45,
+          2.55,
+          17.8,
+          cf.position.clone().addScaledVector(cr, 12.2).addScaledVector(WORLD_UP, 2.15),
+          cq
+        );
+      }
+      if (contGeos.length > 0) {
+        extGroup.add(new THREE.Mesh(mergeBufferGeos(contGeos), kokiContainerMat));
+      }
+    }
+
+    // ---- 6. 金町東側：常磐緩行線オーバークロス立体交差 門型ラーメン橋脚 (d = 12360..12620m) ----
+    for (const portalD of [12360, 12445, 12530, 12615]) {
+      const pf = this.route.getFrameAt(portalD);
+      const pr = new THREE.Vector3().crossVectors(pf.tangent, WORLD_UP).normalize();
+      const pq = new THREE.Quaternion().setFromRotationMatrix(
+        new THREE.Matrix4().makeBasis(pr, WORLD_UP, pf.tangent.clone().negate())
+      );
+      const colTopY = pf.position.y + 6.45;
+      for (const cx of [-5.8, 9.8]) {
+        const colPos = pf.position.clone().addScaledVector(pr, cx);
+        colPos.y = colTopY * 0.5;
+        pushTransformedBox(batchBankGeos, 1.35, colTopY, 1.55, colPos, pq);
+      }
+      pushTransformedBox(
+        batchBankGeos,
+        17.4,
+        0.92,
+        1.75,
+        pf.position.clone().addScaledVector(pr, 2.0).addScaledVector(WORLD_UP, 6.08),
+        pq
+      );
+    }
+
+    // ---- 7. JR東日本 松戸車両センター（検修庫＋エメラルド帯 E233系2000番台 留置編成×2本, d = 14420..15080m 左側） ----
+    {
+      const depMid = this.route.getFrameAt(14750);
+      const depR = new THREE.Vector3().crossVectors(depMid.tangent, WORLD_UP).normalize();
+      const depQ = new THREE.Quaternion().setFromRotationMatrix(
+        new THREE.Matrix4().makeBasis(depR, WORLD_UP, depMid.tangent.clone().negate())
+      );
+
+      const depotPad = new THREE.Mesh(
+        new THREE.BoxGeometry(42, 0.55, 680),
+        new THREE.MeshStandardMaterial({ color: 0x3b3f45, roughness: 0.92 })
+      );
+      depotPad.quaternion.copy(depQ);
+      depotPad.position.copy(depMid.position).addScaledVector(depR, -28.0);
+      depotPad.position.y = depMid.position.y - 0.58;
+      depotPad.receiveShadow = true;
+      extGroup.add(depotPad);
+
+      const shedMat = new THREE.MeshStandardMaterial({
+        color: 0xd8ddd8,
+        roughness: 0.72,
+        metalness: 0.24,
+      });
+      const shedBandMat = new THREE.MeshStandardMaterial({
+        color: 0x00a85c,
+        roughness: 0.48,
+        metalness: 0.2,
+      });
+      const shedf = this.route.getFrameAt(14680);
+      const shedR = new THREE.Vector3().crossVectors(shedf.tangent, WORLD_UP).normalize();
+      const shedQ = new THREE.Quaternion().setFromRotationMatrix(
+        new THREE.Matrix4().makeBasis(shedR, WORLD_UP, shedf.tangent.clone().negate())
+      );
+      const shed = new THREE.Mesh(new THREE.BoxGeometry(16.5, 9.6, 235), shedMat);
+      shed.quaternion.copy(shedQ);
+      shed.position.copy(shedf.position).addScaledVector(shedR, -37.5).addScaledVector(WORLD_UP, 4.5);
+      shed.castShadow = true;
+      extGroup.add(shed);
+
+      const shedStripe = new THREE.Mesh(new THREE.BoxGeometry(16.7, 0.85, 235.4), shedBandMat);
+      shedStripe.quaternion.copy(shedQ);
+      shedStripe.position.copy(shedf.position).addScaledVector(shedR, -37.5).addScaledVector(WORLD_UP, 7.6);
+      extGroup.add(shedStripe);
+
+      // 留置線に並ぶ常磐緩行線 E233系2000番台（エメラルド帯 10両編成×2本！）
+      const depotBasis = new THREE.Matrix4();
+      const depotConsists = [
+        { headD: 14995, lat: -12.6, headlightsOn: true },
+        { headD: 14890, lat: -18.4, headlightsOn: false },
+      ];
+      for (const dc of depotConsists) {
+        const cars = this.rollingStock.createConsist(extGroup, {
+          series: 'JOBAN_LOCAL',
+          cars: 10,
+          headlightsOn: dc.headlightsOn,
+        });
+        for (let c = 0; c < cars.length; c++) {
+          const carD = dc.headD - c * 20.0;
+          const cf = this.route.getFrameAt(carD);
+          const cr = new THREE.Vector3().crossVectors(cf.tangent, WORLD_UP).normalize();
+          cars[c].position.copy(cf.position).addScaledVector(cr, dc.lat);
+          depotBasis.makeBasis(cr, WORLD_UP, cf.tangent.clone().negate());
+          cars[c].quaternion.setFromRotationMatrix(depotBasis);
+        }
+      }
+    }
+
+    // ---- 8. JJ06 松戸駅 複合ターミナル（2番線留置車・3〜6番線・京成松戸線7・8番線・アトレ松戸駅ビル） ----
+    const shinKeiseiPinkMat = new THREE.MeshStandardMaterial({
+      color: 0xe85298, // 京成松戸線（旧・新京成）象徴のジェントルピンク帯！
+      roughness: 0.42,
+      metalness: 0.18,
+    });
+
+    const matSt = STATIONS.find((s) => s.id === 'matsudo');
+    if (matSt) {
+      // 8-A. 松戸駅 2番線（中線・折返し/待避線 +9.6m）に停車中の E231系0番台 常磐快速 10両編成
+      const matParked = this.rollingStock.createConsist(extGroup, {
+        series: 'E231',
+        cars: 10,
+        headlightsOn: false,
+      });
+      const matBasis = new THREE.Matrix4();
+      for (let c = 0; c < matParked.length; c++) {
+        const carD = 15688 - c * 20.0;
+        const mf = this.route.getFrameAt(carD);
+        const mr = new THREE.Vector3().crossVectors(mf.tangent, WORLD_UP).normalize();
+        const midOff = this.route.getMatsudoMiddleTrackOffset(carD) ?? 9.6;
+        matParked[c].position.copy(mf.position).addScaledVector(mr, midOff);
+        matBasis.makeBasis(mr, WORLD_UP, mf.tangent.clone().negate());
+        matParked[c].quaternion.setFromRotationMatrix(matBasis);
+      }
+
+      // 8-B. 3・4番線ホーム (lat +17.66m)・5・6番線緩行ホーム (+25.73m)・京成松戸線（旧新京成）7・8番線 (+40.0m)
+      const extraPlatforms = [
+        { centerLat: 17.66, width: 4.10, isShinKeisei: false },
+        { centerLat: 25.73, width: 5.56, isShinKeisei: false },
+        { centerLat: 40.00, width: 5.80, isShinKeisei: true },
+      ];
+
+      for (let d = matSt.platformStart; d < matSt.platformEnd; d += 14) {
+        const midD = Math.min(d + 7, matSt.platformEnd);
+        const curLen = Math.min(14, matSt.platformEnd - d) + 0.15;
+        const f = this.route.getFrameAt(midD);
+        const r = new THREE.Vector3().crossVectors(f.tangent, WORLD_UP).normalize();
+        const q = new THREE.Quaternion().setFromRotationMatrix(
+          new THREE.Matrix4().makeBasis(r, WORLD_UP, f.tangent.clone().negate())
+        );
+
+        for (const ep of extraPlatforms) {
+          pushTransformedBox(
+            batchPlatGeos,
+            ep.width,
+            1.12,
+            curLen,
+            f.position.clone().addScaledVector(r, ep.centerLat).addScaledVector(WORLD_UP, 0.54),
+            q
+          );
+          pushTransformedBox(
+            batchCanopyGeos,
+            ep.width + 0.4,
+            0.24,
+            curLen,
+            f.position.clone().addScaledVector(r, ep.centerLat).addScaledVector(WORLD_UP, 4.4),
+            q
+          );
+          if (ep.isShinKeisei) {
+            pushTransformedBox(
+              batchPinkGeos,
+              0.14,
+              0.36,
+              curLen,
+              f.position
+                .clone()
+                .addScaledVector(r, ep.centerLat - ep.width * 0.5 - 0.15)
+                .addScaledVector(WORLD_UP, 4.35),
+              q
+            );
+          }
+        }
+      }
+
+      // 8-C. 松戸駅 中央橋上駅舎＆東西自由通路 ＋ 西口「アトレ松戸 (Atre Matsudo)」8階建て大型駅ビル！
+      const mf = this.route.getFrameAt(15605);
+      const mr = new THREE.Vector3().crossVectors(mf.tangent, WORLD_UP).normalize();
+      const mq = new THREE.Quaternion().setFromRotationMatrix(
+        new THREE.Matrix4().makeBasis(mr, WORLD_UP, mf.tangent.clone().negate())
+      );
+
+      const concourseBridge = new THREE.Mesh(
+        new THREE.BoxGeometry(58, 6.4, 54),
+        new THREE.MeshStandardMaterial({ color: 0x3e4652, roughness: 0.50, metalness: 0.38 })
+      );
+      concourseBridge.quaternion.copy(mq);
+      concourseBridge.position.copy(mf.position).addScaledVector(mr, 18.0).addScaledVector(WORLD_UP, 9.6);
+      concourseBridge.castShadow = true;
+      extGroup.add(concourseBridge);
+
+      const atreGeo = mergeBufferGeos([
+        createCleanRoofBoxGeo(28, 36, 118, 0, 18, 0, { uRepeatX: 2, uRepeatZ: 4, vMin: 0.0, vMax: 0.895 }),
+        createCleanRoofBoxGeo(18, 5.5, 44, -2, 38.75, -12, { vMin: 0.80, vMax: 0.905 }),
+      ]);
+      const atreMatsudo = new THREE.Mesh(atreGeo, this._getOrCreateBuildingMaterial(3));
+      atreMatsudo.quaternion.copy(mq);
+      atreMatsudo.position.copy(mf.position).addScaledVector(mr, -22.5);
+      atreMatsudo.position.y = 0;
+      atreMatsudo.castShadow = true;
+      extGroup.add(atreMatsudo);
+
+      // 東口側：プラーレ松戸（イトーヨーカドー・商業複合ビル）
+      const plareGeo = mergeBufferGeos([
+        createCleanRoofBoxGeo(34, 32, 96, 0, 16, 0, { uRepeatX: 2, uRepeatZ: 3, vMin: 0.0, vMax: 0.895 }),
+      ]);
+      const plareMatsudo = new THREE.Mesh(plareGeo, this._getOrCreateBuildingMaterial(2));
+      plareMatsudo.quaternion.copy(mq);
+      plareMatsudo.position.copy(mf.position).addScaledVector(mr, 66.0);
+      plareMatsudo.position.y = 0;
+      extGroup.add(plareMatsudo);
+    }
+
+    // 結合ジオメトリメッシュ一括追加（数百ドローコールをわずか7メッシュへ凝縮！）
+    if (batchPlatGeos.length > 0) {
+      const m = new THREE.Mesh(mergeBufferGeos(batchPlatGeos), platConcreteMat);
+      m.receiveShadow = true;
+      extGroup.add(m);
+    }
+    if (batchBrailleGeos.length > 0) {
+      extGroup.add(new THREE.Mesh(mergeBufferGeos(batchBrailleGeos), yellowBrailleMat));
+    }
+    if (batchCanopyGeos.length > 0) {
+      const m = new THREE.Mesh(mergeBufferGeos(batchCanopyGeos), canopyMat);
+      m.castShadow = true;
+      extGroup.add(m);
+    }
+    if (batchLedGeos.length > 0) {
+      extGroup.add(new THREE.Mesh(mergeBufferGeos(batchLedGeos), ledMat));
+    }
+    if (batchPillarGeos.length > 0) {
+      extGroup.add(new THREE.Mesh(mergeBufferGeos(batchPillarGeos), pillarMat));
+    }
+    if (batchBankGeos.length > 0) {
+      const m = new THREE.Mesh(mergeBufferGeos(batchBankGeos), bankMat);
+      m.castShadow = true;
+      extGroup.add(m);
+    }
+    if (batchPinkGeos.length > 0) {
+      extGroup.add(new THREE.Mesh(mergeBufferGeos(batchPinkGeos), shinKeiseiPinkMat));
+    }
+
+    this.group.add(extGroup);
+  }
+
   _getOrCreateBuildingMaterial(variantIdx) {
     const safeIdx = variantIdx % this.textures.buildingFacades.length;
     if (this.buildingMaterials[safeIdx]) return this.buildingMaterials[safeIdx];
@@ -3498,25 +4415,54 @@ export class ScenerySystem {
       new THREE.Color(0x646e78), // 亜鉛メッキ鋼板シルバー
     ];
 
-    // 隅田川の水面・堤防との厳密な3D平面距離判定用
-    const riverMidD = (LANDMARKS.sumidaBridgeStart + LANDMARKS.sumidaBridgeEnd) * 0.5;
-    const riverMidFrame = this.route.getFrameAt(riverMidD);
-    const riverPos = riverMidFrame.position;
-    const riverNormal = riverMidFrame.tangent;
+    // 4大河川（隅田川・荒川・中川・江戸川）の水面・河川敷・堤防との3D平面距離判定用
+    const riverClearByBridgeId = {
+      sumida: 156,
+      arakawa: 278,
+      nakagawa: 128,
+      edogawa: 252,
+    };
+    const riverPlanes = RIVER_BRIDGES.map((rb) => {
+      const midD = (rb.start + rb.end) * 0.5;
+      const mf = this.route.getFrameAt(midD);
+      return {
+        midD,
+        pos: mf.position,
+        normal: mf.tangent,
+        halfClear: riverClearByBridgeId[rb.id] || 160,
+      };
+    });
 
     // 駅からの近さに応じた「駅前商業度 (0.0 .. 1.0)」と地区特性の算出
     const getDistrictProfile = (d) => {
       let stationWeight = 0;
       for (const st of STATIONS) {
         const dist = Math.abs(d - (st.platformStart + st.platformEnd) * 0.5);
-        const radius = st.id === 'kitasenju' ? 380 : st.id === 'nippori' ? 300 : 230;
+        const radius =
+          st.id === 'kitasenju' ? 380 : st.id === 'matsudo' ? 360 : st.id === 'nippori' ? 300 : 230;
         if (dist < radius) {
           stationWeight = Math.max(stationWeight, 1.0 - dist / radius);
         }
       }
-      const isRiverside = d > 3320 && d < 3920; // 南千住・汐入リバーサイド再開発・URエリア
-      const isIndustrial = (d > 1420 && d < 3180) || (d > 4220 && d < 4680); // 三河島〜隅田川貨物〜千住関屋の町工場・倉庫帯
-      const isShitamachi = (d > 180 && d < 1020) || (d > 1320 && d < 2650) || (d > 4210 && d < 4820);
+      for (const lst of LOCAL_PASSING_STATIONS) {
+        const dist = Math.abs(d - lst.centerD);
+        if (dist < 240) {
+          stationWeight = Math.max(stationWeight, (1.0 - dist / 240) * 0.88);
+        }
+      }
+      const isRiverside = (d > 3320 && d < 3920) || (d > 6850 && d < 7350) || (d > 12850 && d < 13220);
+      const isIndustrial =
+        (d > 1420 && d < 3180) ||
+        (d > 4220 && d < 4680) ||
+        (d > 6220 && d < 6720) ||
+        (d > 11050 && d < 11540);
+      const isShitamachi =
+        (d > 180 && d < 1020) ||
+        (d > 1320 && d < 2650) ||
+        (d > 4210 && d < 4820) ||
+        (d > 8020 && d < 9580) ||
+        (d > 10180 && d < 10760) ||
+        (d > 13760 && d < 14420);
       return { stationWeight, isRiverside, isIndustrial, isShitamachi };
     };
 
@@ -3529,7 +4475,11 @@ export class ScenerySystem {
     ];
 
     for (const layerCfg of layerConfigs) {
-      for (let d = ROUTE_START_BUFFER + 16; d <= ROUTE_END_BUFFER - 16; d += layerCfg.step) {
+      for (
+        let d = ROUTE_START_BUFFER + 16;
+        d <= ROUTE_END_BUFFER - 16;
+        d += d > 5450 ? layerCfg.step * 1.24 : layerCfg.step
+      ) {
         const frame = this.route.getFrameAt(d);
         const upOffset = this.route.getUpTrackOffset(d);
         const horizRight = new THREE.Vector3().crossVectors(frame.tangent, WORLD_UP).normalize();
@@ -3539,7 +4489,24 @@ export class ScenerySystem {
         for (const side of [-1, 1]) {
           if (rng() < layerCfg.skipChance) continue;
 
-          const sideTrackExtra = side > 0 ? upOffset : 0;
+          let sideTrackExtra = side > 0 ? upOffset : 0;
+          // 北千住〜金町：左側に常磐緩行線複線が並走 (d = 6380..12760m)
+          if (side < 0 && d >= 6380 && d <= 12760) {
+            let nearLocalPlat = false;
+            for (let i = 0; i < LOCAL_PASSING_STATIONS.length; i++) {
+              const lst = LOCAL_PASSING_STATIONS[i];
+              if (d >= lst.platformStart - 80 && d <= lst.platformEnd + 80) {
+                nearLocalPlat = true;
+                break;
+              }
+            }
+            sideTrackExtra = Math.max(sideTrackExtra, nearLocalPlat ? 19.5 : 13.8);
+          }
+          // 金町立体交差〜松戸：右側に常磐緩行線複線が並走 (d >= 12280m)
+          if (side > 0 && d >= 12280) {
+            sideTrackExtra = Math.max(sideTrackExtra, d >= 15200 ? 32.5 : 16.2);
+          }
+
           const absDist = sideTrackExtra + layerCfg.baseDist + rng() * layerCfg.jitter;
 
           // --- 各種鉄道施設・駅舎・ランドマークとの干渉回避 ---
@@ -3568,15 +4535,52 @@ export class ScenerySystem {
             if (side > 0 && absDist < 48) continue;
           }
 
+          // 綾瀬・亀有・金町 橋上駅舎クリアランス
+          if (side < 0 && absDist < 40) {
+            let hitsLocalHouse = false;
+            for (let i = 0; i < LOCAL_PASSING_STATIONS.length; i++) {
+              if (Math.abs(d - LOCAL_PASSING_STATIONS[i].centerD) < 42) {
+                hitsLocalHouse = true;
+                break;
+              }
+            }
+            if (hitsLocalHouse) continue;
+          }
+
+          // 金町貨物ヤード＆ヴィナシス金町タワー クリアランス
+          if (side > 0 && d > 11540 && d < 12020) {
+            if (absDist < 36) continue;
+            if (d > 11700 && d < 11820 && absDist > 32 && absDist < 86) continue;
+          }
+
+          // 松戸車両センター（左側留置ヤード＆検修庫）クリアランス
+          if (side < 0 && d > 14380 && d < 15120 && absDist < 56) continue;
+
+          // 松戸駅 複合ターミナル（西口アトレ松戸・東口京成松戸線＆プラーレ松戸）クリアランス
+          if (d > 15415 && d < 15765) {
+            if (side < 0 && absDist < 48) continue;
+            if (side > 0 && absDist < 90) continue;
+          }
+
           const lat = side * absDist;
           const pos = frame.position.clone().addScaledVector(horizRight, lat);
           pos.y = 0;
 
-          const riverSignedDist =
-            (pos.x - riverPos.x) * riverNormal.x + (pos.z - riverPos.z) * riverNormal.z;
-          if (Math.abs(riverSignedDist) < 156) continue;
+          // 4大河川（隅田川・荒川・中川・江戸川）クリアランス
+          let inRiverZone = false;
+          for (let rIdx = 0; rIdx < riverPlanes.length; rIdx++) {
+            const rp = riverPlanes[rIdx];
+            if (Math.abs(d - rp.midD) > 950) continue;
+            const rSigned =
+              (pos.x - rp.pos.x) * rp.normal.x + (pos.z - rp.pos.z) * rp.normal.z;
+            if (Math.abs(rSigned) < rp.halfClear) {
+              inRiverZone = true;
+              break;
+            }
+          }
+          if (inRiverZone) continue;
 
-          // 幹線道路4本および京成本線千住関屋アンダークロスのコリドー上には建物を建てない！
+          // 幹線道路・京成千住関屋・小菅立体交差のコリドー上には建物を建てない！
           let hitsCorridor = false;
           if (this.arterialCorridors) {
             for (let c = 0; c < this.arterialCorridors.length; c++) {
@@ -3585,6 +4589,18 @@ export class ScenerySystem {
                 (pos.x - cor.centerPos.x) * cor.perpNormal.x +
                 (pos.z - cor.centerPos.z) * cor.perpNormal.z;
               if (Math.abs(sd) < cor.halfClearWidth) {
+                hitsCorridor = true;
+                break;
+              }
+            }
+          }
+          if (!hitsCorridor && this.extraClearCorridors) {
+            for (let c = 0; c < this.extraClearCorridors.length; c++) {
+              const ec = this.extraClearCorridors[c];
+              const esd =
+                (pos.x - ec.centerPos.x) * ec.perpNormal.x +
+                (pos.z - ec.centerPos.z) * ec.perpNormal.z;
+              if (Math.abs(esd) < ec.halfClearWidth) {
                 hitsCorridor = true;
                 break;
               }
@@ -4043,10 +5059,12 @@ export class ScenerySystem {
    *   - 10番線 (-40.8m, 外回り) / 11番線 (-45.0m, 内回り): 山手線 E235系0番台 ウグイスドット顔
    */
   _buildOncomingAndParallelTrains() {
-    // 常磐線上り本線：現実の夕方ダイヤ（約3.5分間隔・閉塞距離4,500m）に準拠し、同一速度で絶対に追いつかない安全運行
+    // 常磐線上り本線：日暮里〜松戸 全線16kmにわたり約3分間隔（閉塞距離 4,400m × 4編成 = ループ 17,600m）で対向快走！
     const configs = [
-      { startD: 2150, speedMps: 21.5, series: 'E531', cars: 10 }, // 1本目: E531系0番台（サロ2階建てグリーン車連結）
-      { startD: 6650, speedMps: 21.5, series: 'E231', cars: 10 }, // 2本目: E231系0番台（4,500m後方＝約3分半間隔）
+      { startD: 2150, speedMps: 23.5, series: 'E531', cars: 10 },  // 1本目: E531系0番台（サロ2階建てグリーン車連結）
+      { startD: 6550, speedMps: 23.5, series: 'E231', cars: 10 },  // 2本目: E231系0番台（北千住発車後・荒川橋梁付近ですれ違い！）
+      { startD: 10950, speedMps: 23.5, series: 'E531', cars: 10 }, // 3本目: E531系0番台（亀有〜中川〜金町付近ですれ違い！）
+      { startD: 15350, speedMps: 23.5, series: 'E231', cars: 10 }, // 4本目: E231系0番台（松戸発・江戸川〜松戸車両センター付近）
     ];
 
     for (const cfg of configs) {
@@ -4062,6 +5080,29 @@ export class ScenerySystem {
         cars: cfg.cars,
         carMeshes,
         passedPlayer: false,
+      });
+    }
+
+    // 常磐線各駅停車（東京メトロ千代田線直通 E233系2000番台 エメラルド帯10両）：
+    // - 下り2編成（71.3 km/h）：北千住発の快速（120 km/h）が綾瀬〜亀有の複々線区間で豪快に追い抜く＆金町立体交差を駆け上がる！
+    // - 上り2編成（76.3 km/h）：松戸→江戸川橋梁→金町オーバークロス→亀有→綾瀬→千代田線地下トンネル抗口へ直通！
+    const localConfigs = [
+      { trackIdx: 0, dir: 1, startD: 6320, speedMps: 19.8, minWrapD: 6220, maxWrapD: 16020 },
+      { trackIdx: 0, dir: 1, startD: 11220, speedMps: 19.8, minWrapD: 6220, maxWrapD: 16020 },
+      { trackIdx: 1, dir: -1, startD: 9650, speedMps: 21.2, minWrapD: 6220, maxWrapD: 16020 },
+      { trackIdx: 1, dir: -1, startD: 14550, speedMps: 21.2, minWrapD: 6220, maxWrapD: 16020 },
+    ];
+
+    for (const lCfg of localConfigs) {
+      const meshes = this.rollingStock.createConsist(this.group, {
+        series: 'JOBAN_LOCAL',
+        cars: 10,
+        headlightsOn: true,
+      });
+      this.localTrains.push({
+        ...lCfg,
+        d: lCfg.startD,
+        meshes,
       });
     }
 
@@ -4206,7 +5247,7 @@ export class ScenerySystem {
     for (const tr of this.oncomingTrains) {
       tr.headD -= tr.speedMps * dt;
       if (tr.headD < ROUTE_START_BUFFER - 240) {
-        tr.headD += 9000;
+        tr.headD += 17600;
         tr.passedPlayer = false;
       }
 
@@ -4245,6 +5286,53 @@ export class ScenerySystem {
         const pFront = this.route.getUpTrackPositionAt(carD - halfBogie);
         const pRear = this.route.getUpTrackPositionAt(carD + halfBogie);
         orientCarByBogies(mesh, pFront, pRear);
+      }
+    }
+
+    // 北千住〜松戸 複々線区間：常磐線各駅停車 E233系2000番台（エメラルド帯10両）の並走・追い抜き・立体交差走行！
+    const visibleJobanLocal = playerDistance > 5300;
+    for (const lt of this.localTrains) {
+      lt.d += lt.dir * lt.speedMps * dt;
+      if (lt.dir > 0 && lt.d > lt.maxWrapD) lt.d = lt.minWrapD;
+      if (lt.dir < 0 && lt.d < lt.minWrapD) lt.d = lt.maxWrapD;
+
+      const spacing = lt.meshes.carSpacing || 20.0;
+      const halfBogie = 6.85;
+
+      // 隣接する緩行線下り（-7.0m）を120km/hで追い抜く際のリアルな並走風圧・走行音！
+      if (visibleJobanLocal && lt.trackIdx === 0 && playerDistance > 6600 && playerDistance < 12150) {
+        const minCarD = lt.dir > 0 ? lt.d - (lt.meshes.length - 1) * spacing - 10 : lt.d - 10;
+        const maxCarD = lt.dir > 0 ? lt.d + 10 : lt.d + (lt.meshes.length - 1) * spacing + 10;
+        if (playerDistance >= minCarD - 10 && playerDistance <= maxCarD + 10) {
+          const env = 0.42;
+          if (env > maxPassIntensity) {
+            maxPassIntensity = env;
+            passRelSpeedKmh = Math.max(25, Math.abs(playerSpeedMps - lt.dir * lt.speedMps) * 3.6);
+            passCarPulse = 0.5 + 0.5 * Math.cos(((playerDistance - lt.d) / spacing) * Math.PI * 2);
+          }
+        }
+      }
+
+      for (let c = 0; c < lt.meshes.length; c++) {
+        const mesh = lt.meshes[c];
+        if (!visibleJobanLocal) {
+          mesh.visible = false;
+          continue;
+        }
+        const cd = lt.d - lt.dir * c * spacing;
+        // 千代田線地下トンネル抗口 (d = 6422m) より手前は地下内のため非表示
+        if (cd < 6426 || cd > ROUTE_END_BUFFER - 12) {
+          mesh.visible = false;
+          continue;
+        }
+        const fPt = this.route.getJobanLocalTrackPoint(cd + lt.dir * halfBogie, lt.trackIdx);
+        const rPt = this.route.getJobanLocalTrackPoint(cd - lt.dir * halfBogie, lt.trackIdx);
+        if (!fPt || !rPt) {
+          mesh.visible = false;
+          continue;
+        }
+        mesh.visible = true;
+        orientCarByBogies(mesh, fPt.position, rPt.position);
       }
     }
 

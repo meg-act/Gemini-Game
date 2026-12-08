@@ -30,7 +30,9 @@ export class AnnouncementAndCalloutSystem {
       ['pa_nippori', 115],
       ['pa_mikawashima', 1315],
       ['pa_minamisenju', 3515],
-      ['pa_kitasenju_arr', 4645],
+      ['pa_kitasenju_arr', 4740],
+      ['pa_kitasenju_dep', 5345],
+      ['pa_matsudo_arr', 15220],
     ];
     for (const [id, dist] of checkpoints) {
       if (startDistance > dist + 15) {
@@ -86,6 +88,7 @@ export class AnnouncementAndCalloutSystem {
    *   - 三河島 (2番線) : ※実車仕様で番線名を言わない「ドアが閉まります。ご注意ください。」 + 英語付帯
    *   - 南千住 (1番線) : 「1番線、ドアが閉まります。ご注意ください。」 + 英語付帯
    *   - 北千住 (1番線) : ※実車仕様で英語戸閉放送なし「1番線、ドアが閉まります。ご注意ください。」
+   *   - 松　戸 (1番線) : 「1番線、ドアが閉まります。ご注意ください。」 + 英語付帯
    */
   getStationAtosDoorText(station) {
     if (!station) return { badge: 'ATOS', jp: 'ドアが閉まります。ご注意ください。', en: '' };
@@ -113,6 +116,12 @@ export class AnnouncementAndCalloutSystem {
           badge: '北千住駅 1番線 · ATOS',
           jp: '1番線、ドアが閉まります。ご注意ください。',
           en: '',
+        };
+      case 'matsudo':
+        return {
+          badge: '松戸駅 1番線 · ATOS',
+          jp: '1番線、ドアが閉まります。ご注意ください。',
+          en: 'Please stand clear of the closing doors.',
         };
       default:
         return {
@@ -293,6 +302,41 @@ export class AnnouncementAndCalloutSystem {
         ? this.sound.playOnboardAnnouncement('pa_kitasenju_arr')
         : { played: false };
       const durMs = res.played && res.duration ? Math.max(6000, res.duration * 1000 + 500) : 7600;
+      this._showCaption({
+        category: 'pa',
+        badge: '車内自動放送 · PA',
+        jp,
+        en,
+        durationMs: durMs,
+      });
+    });
+
+    // 5. 北千住発車後の車内自動放送（複々線120km/h快走・綾瀬/亀有/金町通過注意案内！）
+    fireOnce('pa_kitasenju_dep', distance >= 5345 && speedKmh > 14, () => {
+      const sampleKey = isSpecial ? 'pa_spec_matsudo' : 'pa_rapid_matsudo';
+      const jp =
+        '次は、松戸、松戸です。お出口は、右側です。綾瀬、亀有、金町には停車いたしませんので、ご注意ください。';
+      const en =
+        'The next station is Matsudo, JJ-06. The doors on the right side will open. Please note that this train does not stop at Ayase, Kameari, or Kanamachi.';
+      const res = this.sound ? this.sound.playOnboardAnnouncement(sampleKey) : { played: false };
+      const durMs = res.played && res.duration ? Math.max(7000, res.duration * 1000 + 500) : 9200;
+      this._showCaption({
+        category: 'pa',
+        badge: '車内自動放送 · PA',
+        jp,
+        en,
+        durationMs: durMs,
+      });
+    });
+
+    // 6. 松戸到着前の車内自動放送（松戸車両センター脇を通過した先で発動）
+    fireOnce('pa_matsudo_arr', distance >= 15080 && distance < 15220, () => {
+      const jp =
+        'まもなく、松戸、松戸です。お出口は、右側です。常磐線各駅停車と、京成松戸線は、お乗り換えです。';
+      const en =
+        'We will soon make a brief stop at Matsudo, JJ-06. The doors on the right side will open. Please change here for the Joban Line Local service and the Keisei Matsudo Line.';
+      const res = this.sound ? this.sound.playOnboardAnnouncement('pa_matsudo_arr') : { played: false };
+      const durMs = res.played && res.duration ? Math.max(6800, res.duration * 1000 + 500) : 8800;
       this._showCaption({
         category: 'pa',
         badge: '車内自動放送 · PA',

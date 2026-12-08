@@ -934,7 +934,7 @@ export class DriverCabView {
     ctx.fillText('【記事】 日暮里〜三河島 R300 制限60km/h 厳守', 36, 446);
     ctx.fillStyle = '#1d2630';
     ctx.font = '700 13px "Noto Sans JP", sans-serif';
-    ctx.fillText('北千住 1番線進入 分岐器制限 45km/h  15両目標', 36, 469);
+    ctx.fillText('北千住45km/h / 複々線最高120km/h / 松戸進入60km/h', 36, 469);
 
     this.staffTex.needsUpdate = true;
   }
@@ -2187,28 +2187,29 @@ export class DriverCabView {
     ctx.textAlign = 'center';
     ctx.fillText(state.notch.id, tx + tw - 67, ty + 47);
 
-    // 中段：採時駅時刻表テーブル（写真中央の時刻・キロ程リスト再現！）
+    // 中段：採時駅時刻表テーブル（日暮里〜松戸 全5駅・上野起点キロ程リスト再現！）
     const rows = [
       { name: '日暮里', km: '2.20k', arr: '17:04', dep: '05', pass: false },
       { name: '三河島', km: '3.40k', arr: '07', dep: '07', pass: state.serviceType === 'special_rapid' },
       { name: '南千住', km: '5.60k', arr: '09', dep: '10', pass: state.serviceType === 'special_rapid' },
       { name: '北千住', km: '7.40k', arr: '12', dep: '13', pass: false },
+      { name: '松戸', km: '17.90k', arr: '21', dep: '22', pass: false },
     ];
 
     ctx.textAlign = 'left';
     rows.forEach((r, idx) => {
-      const ry = ty + 96 + idx * 31;
+      const ry = ty + 88 + idx * 25;
       const isNext = r.name === state.nextStopName;
       if (isNext) {
         ctx.fillStyle = 'rgba(235, 210, 75, 0.18)';
-        ctx.fillRect(tx + 12, ry - 18, tw - 24, 26);
+        ctx.fillRect(tx + 12, ry - 16, tw - 24, 23);
       }
       ctx.fillStyle = isNext ? '#ffe866' : '#c8dfc2';
-      ctx.font = '700 18px "Noto Sans JP", sans-serif';
+      ctx.font = '700 17px "Noto Sans JP", sans-serif';
       ctx.fillText(r.name, tx + 24, ry);
 
-      ctx.font = '600 17px "JetBrains Mono", monospace';
-      ctx.fillText(r.km, tx + 156, ry);
+      ctx.font = '600 16px "JetBrains Mono", monospace';
+      ctx.fillText(r.km, tx + 150, ry);
       ctx.fillText(r.pass ? '  レ  ' : r.arr, tx + 278, ry);
       ctx.fillText(r.pass ? '  レ  ' : r.dep, tx + 382, ry);
     });

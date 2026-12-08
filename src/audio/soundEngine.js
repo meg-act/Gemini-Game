@@ -584,7 +584,7 @@ export class TrainSoundEngine {
   }) {
     if (!this.isInitialized || !this.ctx) return;
     const now = this.ctx.currentTime;
-    const speedNorm = Math.min(1.0, speedKmh / 100);
+    const speedNorm = Math.min(1.18, speedKmh / 100);
 
     // 1. 転動ノイズ ＋ ロングレール連続摺動シャー音
     const rollVol = Math.pow(speedNorm, 1.32) * 0.24;
@@ -1507,9 +1507,9 @@ export class TrainSoundEngine {
       }
     };
 
-    if (stationId === 'mikawashima' || stationId === 'minamisenju') {
+    if (stationId === 'mikawashima' || stationId === 'minamisenju' || stationId === 'matsudo') {
       // =====================================================================
-      // 三河島 (2番線)・南千住 (1番線)：『JRE-IKST-013-02』（首都圏12番・常磐線下り新汎用）
+      // 三河島 (2番線)・南千住 (1番線)・松戸 (1番線)：『JRE-IKST-013-02』（首都圏12番・常磐線下り新汎用）
       // 実曲データ：Key = F# Major, BPM = 132 (8分音符 e = 0.2273s)
       // コード進行：| F# (3拍) F#dim (1拍) | F# | G#m/B (2拍) C#7(13) (2拍) | D (2拍) E (2拍) | F# |
       // 通称「アマリリスもどき」の弾む高音グロッケン・ビブラフォン旋律 (-02 下り音色)

@@ -932,13 +932,15 @@ export function createStationSignTexture(station) {
   ctx.fillRect(0, h - 18, w, 18);
 
   // JR東日本グリーンのコーポレート帯＋常磐線快速エメラルドグリーン＆常磐線ブルーアクセント
+  const isLocal = station.code.startsWith('JL');
   const bandY = 212;
-  ctx.fillStyle = '#009e52'; // 常磐快速エメラルドグリーン
-  ctx.fillRect(0, bandY, w, 30);
-  ctx.fillStyle = '#0072bc'; // 常磐線中距離ブルー細帯
-  ctx.fillRect(0, bandY + 30, w, 8);
+  ctx.fillStyle = isLocal ? '#00b261' : '#009e52';
+  ctx.fillRect(0, bandY, w, isLocal ? 36 : 30);
+  if (!isLocal) {
+    ctx.fillStyle = '#0072bc';
+    ctx.fillRect(0, bandY + 30, w, 8);
+  }
 
-  // 進行方向（下り：左から右、または右から左 — 両面対応で中央強調）
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
   ctx.moveTo(w - 48, bandY + 15);
@@ -947,11 +949,11 @@ export function createStationSignTexture(station) {
   ctx.closePath();
   ctx.fill();
 
-  // 駅ナンバリングバッジ (JJ 02 等)
+  // 駅ナンバリングバッジ (JJ 02 = 緑枠 / JL 19 = グレー枠)
   const badgeX = 335;
   const badgeY = 44;
   ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = '#009e52';
+  ctx.strokeStyle = isLocal ? '#788088' : '#009e52';
   ctx.lineWidth = 7;
   ctx.beginPath();
   ctx.roundRect(badgeX, badgeY, 84, 84, 12);

@@ -80,6 +80,7 @@ const startStationSelect = document.getElementById('start-station-select');
 const routeTagNippori = document.getElementById('route-tag-nippori');
 const routeTagMikawashima = document.getElementById('route-tag-mikawashima');
 const routeTagMinamisenju = document.getElementById('route-tag-minamisenju');
+const routeTagKitasenju = document.getElementById('route-tag-kitasenju');
 const homeRouteBrief = document.getElementById('home-route-brief');
 const homeSceneCaptionText = document.getElementById('home-scene-caption-text');
 const btnDockMascon = document.getElementById('btn-dock-mascon');
@@ -343,7 +344,7 @@ const DENGO_PAGES = {
   title: { kicker: 'TITLE SCREEN', heading: 'タイトル画面' },
   menu: { kicker: 'MODE SELECT', heading: 'モードセレクト' },
   freerun: { kicker: 'FREE RUN · DISPATCH', heading: 'フリー走行・乗務条件設定' },
-  missions: { kicker: 'SCENARIO SELECT', heading: 'シチュエーション乗務（全5行路）' },
+  missions: { kicker: 'SCENARIO SELECT', heading: 'シチュエーション乗務（全6行路）' },
   controller: { kicker: 'MASCON STUDIO', heading: 'マスコン・コントローラー点検' },
   garage: { kicker: 'GARAGE & AUDIO', heading: 'E531系車両図鑑・実録音源・操作案内' },
 };
@@ -352,12 +353,12 @@ const MODE_PREVIEW_INFO = {
   freerun: {
     kicker: 'MODE 01 · FREE RUN',
     title: 'フリー走行（乗務条件設定）',
-    desc: '列車種別（快速 1685H／特別快速 3187M）、発車駅（日暮里・三河島・南千住）、夕景プリセット、晴雨粘着条件を自由に組み合わせて運転席へ出発します。',
+    desc: '列車種別（快速 1685H／特別快速 3187M）、発車駅（日暮里・三河島・南千住・北千住）、夕景プリセット、晴雨粘着条件を自由に組み合わせて終着・松戸 (15.7 km) へ出発します。',
   },
   missions: {
     kicker: 'MODE 02 · SCENARIO SELECT',
-    title: 'シチュエーション乗務（全5行路）',
-    desc: '「特別快速 3187M ノンストップ直行」や「雨夜の湿潤レール粘着乗務」など、常磐線の多彩な実車乗務シチュエーションから選んですぐに出発できます（減点・制限時間なし）。',
+    title: 'シチュエーション乗務（全6行路）',
+    desc: '「北千住発・複々線 120 km/h 快走＆緩行線追抜」や「特別快速 3187M 俊足直行」など、日暮里〜松戸間の実車乗務シチュエーションから選んですぐに出発できます（減点・制限時間なし）。',
   },
   controller: {
     kicker: 'MODE 03 · MASCON CHECK',
@@ -379,68 +380,81 @@ const MODE_PREVIEW_INFO = {
 const MISSION_PRESETS = {
   m01: {
     id: 'm01',
-    code: 'DUTY 01 · 1685H RAPID',
-    title: '夕暮れの初乗務・日暮里全区間',
+    code: 'DUTY 01 · 1685H RAPID FULL',
+    title: '夕暮れの常磐快速・全区間 15.7 km 走破',
     service: 'rapid',
     stationId: 'nippori',
     startDist: 0,
     timePreset: 'golden_hour',
     weather: 'clear',
-    tags: ['全4駅停車', 'R300急曲線', 'ドライレール'],
-    desc: '16:35の黄金色に染まる日暮里駅4番線から出発し、三河島・南千住に停車して終着・北千住1番線を目指す基本行路です。R300大カーブ(60 km/h)から高架直線(95 km/h)、隅田川橋梁(85 km/h)まで常磐線快速の全要素を体験できます。',
-    limits: ['日暮里分岐 55', '▸', '大カーブ 60', '▸', '高架直線 95', '▸', '隅田川橋梁 85', '▸', '北千住進入 45 km/h'],
+    tags: ['全5駅停車 (15.7 km)', '最高 120 km/h', 'ドライレール'],
+    desc: '16:35の黄金色に染まる日暮里駅4番線から出発し、三河島・南千住・北千住を経て、荒川・中川・江戸川の3大鉄橋と綾瀬〜金町の複々線120 km/h区間を駆け抜け、千葉県・松戸駅1番線(15.7 km)を目指す全線走破行路です。',
+    limits: ['日暮里 55', '▸', '大カーブ 60', '▸', '北千住 45', '▸', '複々線 120', '▸', '松戸進入 60 km/h'],
+  },
+  m06: {
+    id: 'm06',
+    code: 'DUTY 02 · 1685H 120km/h QUADRUPLE',
+    title: '北千住発・複々線 120 km/h 快走＆緩行線追抜',
+    service: 'rapid',
+    stationId: 'kitasenju',
+    startDist: 5200,
+    timePreset: 'magic_hour',
+    weather: 'clear',
+    tags: ['北千住 ▸ 松戸 (10.5 km)', '緩行線E233追抜', '金町立体交差'],
+    desc: '北千住1番線を発車し、荒川放水路の6連トラス橋と小菅立体交差を抜けると最高120 km/hの線路別複々線へ！左手を走る常磐緩行線E233系2000番台を豪快に追い抜き、金町オーバークロスと江戸川橋梁を越えて松戸1番線を目指します。',
+    limits: ['北千住発 75', '▸', '荒川橋梁 95', '▸', '綾瀬〜金町 120', '▸', '金町交差 110', '▸', '江戸川 120 ▸ 松戸 60'],
   },
   m02: {
     id: 'm02',
-    code: 'DUTY 02 · 1685H RAPID',
-    title: '茜色の高架快走 95 km/h・三河島発',
+    code: 'DUTY 03 · 1685H RAPID',
+    title: '茜色の高架快走・三河島発ロングラン',
     service: 'rapid',
     stationId: 'mikawashima',
     startDist: 1200,
     timePreset: 'magic_hour',
     weather: 'clear',
-    tags: ['最高 95 km/h', 'ロングレール直線', '隅田川貨物駅並走'],
-    desc: '三河島駅1番線から出発し、75 km/h制限を抜けて区間最高95 km/hのロングレール高架直線へ加速する快走行路です。左手奥に広がる隅田川貨物駅とガスタンク群を望みながら南千住・北千住へ乗務します。',
-    limits: ['三河島発 75', '▸', '高架直線 95', '▸', '南千住停車', '▸', '隅田川橋梁 85', '▸', '北千住進入 45 km/h'],
+    tags: ['三河島 ▸ 松戸 (14.5 km)', 'ロングレール高架', '隅田川貨物駅並走'],
+    desc: '三河島駅1番線から出発し、95 km/h高架直線・南千住・北千住を経て120 km/h複々線区間から松戸まで通し乗務する14.5 kmロングラン行路です。',
+    limits: ['三河島発 75', '▸', '高架直線 95', '▸', '北千住 45', '▸', '複々線 120', '▸', '松戸進入 60 km/h'],
   },
   m03: {
     id: 'm03',
-    code: 'DUTY 03 · 1685H RAPID',
-    title: '隅田川橋梁と北千住終端照査・南千住発',
+    code: 'DUTY 04 · 1685H 4-RIVER BRIDGES',
+    title: '4大河川橋梁を渡る・南千住発 ▸ 松戸',
     service: 'rapid',
     stationId: 'minamisenju',
     startDist: 3400,
     timePreset: 'magic_hour',
     weather: 'clear',
-    tags: ['短区間 1.8 km', '鋼ワーレントラス鉄橋', 'ATS-P終端照査'],
-    desc: '南千住1番線から終着・北千住1番線までの1.8 kmに集中できる短距離行路です。隅田川橋梁のトラス共鳴音を楽しんだ後、千住関屋カーブ(75 km/h)から北千住進入分岐(45 km/h・終端防護照査)へ段階的に減速します。',
-    limits: ['南千住発 95', '▸', '隅田川橋梁 85', '▸', '千住関屋 75', '▸', '北千住分岐 45', '▸', '終端防護照査'],
+    tags: ['南千住 ▸ 松戸 (12.3 km)', '隅田・荒川・中川・江戸川', '県境渡河'],
+    desc: '南千住1番線から出発し、隅田川橋梁・北千住停車に続いて荒川・中川・江戸川の計4大ワーレントラス鉄橋をすべて制覇して千葉県・松戸へ至る鉄橋堪能行路です。',
+    limits: ['隅田川 85', '▸', '北千住 45', '▸', '荒川 95', '▸', '複々線 120', '▸', '江戸川 120 ▸ 松戸 60'],
   },
   m04: {
     id: 'm04',
-    code: 'DUTY 04 · 3187M SPECIAL RAPID',
-    title: '特別快速 3187M ノンストップ直行',
+    code: 'DUTY 05 · 3187M SPECIAL RAPID',
+    title: '特別快速 3187M 俊足直行（日暮里 ▸ 北千住 ▸ 松戸）',
     service: 'special_rapid',
     stationId: 'nippori',
     startDist: 0,
     timePreset: 'magic_hour',
     weather: 'clear',
-    tags: ['三河島・南千住 通過', '最高 95 km/h 維持', '特別快速 3187M'],
-    desc: '土浦行「特別快速 3187M」として日暮里4番線を発車後、三河島・南千住の両駅を高速通過して北千住1番線へ直行する花形行路です。駅通過時の速度制限遵守と北千住進入時のATS-P減速パターンに注意してください。',
-    limits: ['日暮里 55', '▸', '大カーブ 60', '▸', '三河島通過 75', '▸', '南千住通過 95', '▸', '北千住進入 45 km/h'],
+    tags: ['三河島・南千住・緩行3駅 通過', '最高 120 km/h', '特別快速 3187M'],
+    desc: '土浦行「特別快速 3187M」として日暮里4番線を発車し、三河島・南千住を通過して北千住に停車、さらに綾瀬・亀有・金町を120 km/hで連続通過して松戸1番線へ駆け抜ける花形行路です。',
+    limits: ['日暮里 55', '▸', '南千住通過 95', '▸', '北千住停車 45', '▸', '複々線通過 120', '▸', '松戸進入 60'],
   },
   m05: {
     id: 'm05',
-    code: 'DUTY 05 · RAIN & TWILIGHT',
+    code: 'DUTY 06 · RAIN & TWILIGHT',
     title: '雨夜の湿潤レール粘着乗務・全区間',
     service: 'rapid',
     stationId: 'nippori',
     startDist: 0,
     timePreset: 'twilight',
     weather: 'rain',
-    tags: ['雨天・湿潤粘着', 'フロントワイパー', '耐雪ブレーキ'],
-    desc: '群青の薄暮と本降りの雨が重なる日暮里〜北千住全区間乗務です。レール湿潤により空転・滑走が発生しやすいため、耐雪ブレーキと早めの初期制動・段階緩めを活用して定位置停止を目指してください。',
-    limits: ['湿潤粘着低下', '▸', 'ワイパー稼働', '▸', '耐雪制動 ON推奨', '▸', '早めの段階制動'],
+    tags: ['雨天・湿潤粘着 (15.7 km)', 'フロントワイパー', '耐雪ブレーキ'],
+    desc: '群青の薄暮と本降りの雨が重なる日暮里〜松戸全区間15.7 km乗務です。120 km/h高速域からの松戸進入減速では湿潤滑走が発生しやすいため、耐雪ブレーキと早めの段階制動を活用してください。',
+    limits: ['湿潤粘着低下', '▸', 'ワイパー稼働', '▸', '耐雪制動 ON推奨', '▸', '120km/hからの早め制動'],
   },
 };
 
@@ -527,7 +541,7 @@ function applyServiceSelection(svc) {
   hudLineBadge.textContent = svc === 'special_rapid' ? 'JJ 特快' : 'JJ 快速';
   hudLineBadge.classList.toggle('special', svc === 'special_rapid');
 
-  if (svc === 'special_rapid' && selectedStartDistance > 0) {
+  if (svc === 'special_rapid' && selectedStartDistance !== 0 && selectedStartDistance !== 5200) {
     selectedStartDistance = 0;
     selectedStartStationId = 'nippori';
     if (!isDrivingStarted) physics.reset(0);
@@ -682,6 +696,12 @@ const HOME_STATION_META = {
     track: '1番線',
     km: '3.4 km',
   },
+  kitasenju: {
+    code: 'JJ05',
+    name: '北千住',
+    track: '1番線',
+    km: '5.2 km',
+  },
 };
 
 const HOME_TIME_SHORT = {
@@ -696,15 +716,15 @@ function syncHomeSummary() {
   const weatherLabel = atmosphere.weatherMode === 'rain' ? '雨天・湿潤レール' : '晴天（ドライ）';
   const timeLabel = HOME_TIME_SHORT[atmosphere.currentPreset?.id] || '茜色マジックアワー';
   const svcTitle = isSpecial ? '3187M 特別快速' : '1685H 快速';
-  const summaryLine = `${svcTitle} ｜ ${stMeta.name} ${stMeta.track}発 (${stMeta.km}) ▸ 北千住 ｜ ${weatherLabel} · ${timeLabel}`;
+  const summaryLine = `${svcTitle} ｜ ${stMeta.name} ${stMeta.track}発 (${stMeta.km}) ▸ 松戸 ｜ ${weatherLabel} · ${timeLabel}`;
 
   if (homeJjBadge) {
     homeJjBadge.classList.toggle('special', isSpecial);
   }
   if (homeTrainDesignation) {
     homeTrainDesignation.textContent = isSpecial
-      ? '3187M 常磐線 特別快速 土浦行 · E531系0番台 K401編成 (10両)'
-      : '1685H 常磐線（快速）取手行 · E531系0番台 K401編成 (10両)';
+      ? '3187M 常磐線 特別快速 土浦行 · E531系0番台 K401編成 (10両) ／ 実寸 15.7 km・最高 120 km/h'
+      : '1685H 常磐線（快速）取手行 · E531系0番台 K401編成 (10両) ／ 実寸 15.7 km・最高 120 km/h';
   }
   if (homeDockSummary) {
     homeDockSummary.textContent = summaryLine;
@@ -726,7 +746,7 @@ function syncHomeSummary() {
       : 'JOBAN LINE · FOR TORIDE';
   }
   if (freerunSpecSection) {
-    freerunSpecSection.textContent = `${stMeta.name} ${stMeta.track} (${stMeta.km}) ▸ 北千住 1番線 (5.2 km)`;
+    freerunSpecSection.textContent = `${stMeta.name} ${stMeta.track} (${stMeta.km}) ▸ 松戸 1番線 (15.7 km)`;
   }
   if (freerunSpecEnv) {
     freerunSpecEnv.textContent = `${weatherLabel} · ${timeLabel}`;
@@ -741,6 +761,12 @@ function syncHomeSummary() {
     } else if (homeCamMode === 'sumida') {
       homeSceneCaptionText.textContent =
         'ATTRACT 3D · 隅田川橋梁（鋼下路ワーレントラス・水面夕景反射 · 4.0 km地点）';
+    } else if (homeCamMode === 'quadruple') {
+      homeSceneCaptionText.textContent =
+        'ATTRACT 3D · JL19 綾瀬駅・常磐快速×緩行線 線路別複々線120km/h快走区間 (7.7 km地点)';
+    } else if (homeCamMode === 'kanamachi') {
+      homeSceneCaptionText.textContent =
+        'ATTRACT 3D · 金町オーバークロス立体交差（常磐緩行線高架橋が快速線を左→右へ横断 · 12.5 km地点）';
     } else if (homeCamMode === 'cab_preview') {
       homeSceneCaptionText.textContent =
         'ATTRACT 3D · クハE531 運転台インテリア（ドラッグで360°見回し可能）';
@@ -769,7 +795,12 @@ function syncHomeRouteDiagram() {
       ? '通過'
       : selectedStartStationId === 'minamisenju'
         ? '始発'
-        : '停車';
+        : selectedStartDistance > 3400
+          ? '既発'
+          : '停車';
+  }
+  if (routeTagKitasenju) {
+    routeTagKitasenju.textContent = selectedStartStationId === 'kitasenju' ? '始発' : '停車';
   }
 
   document.querySelectorAll('#start-station-select [data-route-st]').forEach((node) => {
@@ -777,31 +808,35 @@ function syncHomeRouteDiagram() {
     const isPassed =
       (isSpecial && (stId === 'mikawashima' || stId === 'minamisenju')) ||
       (selectedStartDistance >= 1200 && stId === 'nippori') ||
-      (selectedStartDistance >= 3400 && stId === 'mikawashima');
+      (selectedStartDistance >= 3400 && stId === 'mikawashima') ||
+      (selectedStartDistance >= 5200 && stId === 'minamisenju');
     node.classList.toggle('passed-station', isPassed && stId !== selectedStartStationId);
   });
 
   if (startStationSelect) {
     startStationSelect.querySelectorAll('[data-start-dist]').forEach((b) => {
       const dist = Number(b.dataset.startDist);
-      b.disabled = isSpecial && dist > 0;
+      b.disabled = isSpecial && dist !== 0 && dist !== 5200;
       b.classList.toggle('active', dist === selectedStartDistance);
     });
   }
 
   if (homeRouteBrief) {
-    if (isSpecial) {
+    if (selectedStartStationId === 'kitasenju') {
       homeRouteBrief.textContent =
-        '【3187M 特別快速】日暮里4番線発車後、三河島・南千住の両駅を通過して北千住1番線へ直行します。R300大カーブ(60 km/h)通過後は高架直線95 km/h・隅田川橋梁85 km/h・北千住進入45 km/hの連続パターン照査に注意。';
+        '【北千住1番線発 ▸ 松戸 (10.5 km)】荒川放水路の6連トラス橋(95 km/h)と小菅交差を越えると、最高120 km/hの線路別複々線へ！綾瀬・亀有・金町を通過しつつ緩行線E233系を追い抜き、金町オーバークロス・江戸川橋梁を経て松戸1番線(進入60 km/h)を目指します。';
+    } else if (isSpecial) {
+      homeRouteBrief.textContent =
+        '【3187M 特別快速】日暮里4番線発車後、三河島・南千住を通過して北千住1番線に停車。さらに北千住〜松戸間では最高120 km/hで綾瀬・亀有・金町を通過し、終着・松戸1番線(15.7 km)へ駆け抜けます。';
     } else if (selectedStartStationId === 'mikawashima') {
       homeRouteBrief.textContent =
-        '【1685H 快速・三河島発】高架1番線を発車後、75 km/h制限を抜けると路線最高95 km/hのロングレール直線区間へ入ります。左手奥の隅田川貨物駅・ガスタンク群を望みつつ南千住1番線(3.4 km)へ。';
+        '【1685H 快速・三河島発】高架1番線を発車後、95 km/h直線区間・南千住・北千住を経て120 km/h複々線区間から松戸1番線(14.5 km先)へ乗務します。';
     } else if (selectedStartStationId === 'minamisenju') {
       homeRouteBrief.textContent =
-        '【1685H 快速・南千住発】1番線発車後まもなく隅田川橋梁(鋼ワーレントラス・制限85 km/h)を渡り、京成線を跨いで千住関屋カーブ(75 km/h)から終着・北千住1番線(進入45 km/h・終端防護照査)へ進入します。';
+        '【1685H 快速・南千住発】隅田川橋梁(85 km/h)から北千住1番線(進入45 km/h)に停車後、荒川・中川・江戸川の3大鉄橋と複々線120 km/h区間を越えて松戸1番線を目指します。';
     } else {
       homeRouteBrief.textContent =
-        '【1685H 快速・日暮里発】4番線発車直後に片渡り分岐(55 km/h)と半径300mの三河島大カーブ(60 km/h)が連続します。ATS-Pパターン接近に注意し、1.2 km先の三河島1番線を目指します。';
+        '【1685H 快速・日暮里発】4番線発車直後に片渡り分岐(55 km/h)とR300三河島大カーブ(60 km/h)が連続します。北千住以北では最高120 km/hの複々線快走区間を経て終着・松戸1番線(15.7 km)を目指します。';
     }
   }
 
@@ -824,7 +859,12 @@ if (startStationSelect) {
     homeLookYaw = 0;
     homeLookPitch = 0;
     needsHomeSceneWarmFrame = true;
-    if (homeCamMode === 'corridor' || homeCamMode === 'sumida') {
+    if (
+      homeCamMode === 'corridor' ||
+      homeCamMode === 'sumida' ||
+      homeCamMode === 'quadruple' ||
+      homeCamMode === 'kanamachi'
+    ) {
       homeCamMode = 'hero';
       if (homeCamSelect) homeCamSelect.value = 'hero';
     }
@@ -974,6 +1014,7 @@ function startDrivingSession({ fromPopState = false } = {}) {
     0: '日暮里駅 4番線',
     1200: '三河島駅 1番線',
     3400: '南千住駅 1番線',
+    5200: '北千住駅 1番線',
   };
   const stLabel = stLabels[selectedStartDistance] || '日暮里駅 4番線';
   if (isZeroNotchLocked) {
@@ -1201,7 +1242,7 @@ function buildCockpitTelemetry(physState) {
     zoneLabel: st.zone ? st.zone.label : '',
     serviceType: physics.serviceType,
     doorsOpen: physics.doorsOpen,
-    nextStopName: nextStop ? nextStop.nameKanji : '北千住',
+    nextStopName: nextStop ? nextStop.nameKanji : '松戸',
     remainingMeters,
     isTheWorldActive,
     stations: scheduled.map((s) => ({
@@ -2758,6 +2799,22 @@ function updateHomeShowcaseCamera(elapsed, rawDt) {
     lookD = 4048.0;
     lookLat = THREE.MathUtils.lerp(-14.5, -2.5, homeZenBlend);
     lookY = 4.35;
+  } else if (homeCamMode === 'quadruple') {
+    // 綾瀬駅 (JL19) 付近：常磐快速×緩行線 線路別複々線＆エメラルド帯E233系並走ショーケース！
+    camD = 7565.0 + Math.sin(elapsed * 0.16) * 1.2;
+    camLat = 6.2;
+    camY = 4.25;
+    lookD = 7695.0;
+    lookLat = THREE.MathUtils.lerp(-18.5, -5.2, homeZenBlend);
+    lookY = 2.65;
+  } else if (homeCamMode === 'kanamachi') {
+    // 金町東側：常磐緩行線コンクリート跨線橋が +7.45m で快速線を左→右へ跨ぐ名物オーバークロス！
+    camD = 12305.0 + Math.sin(elapsed * 0.14) * 1.1;
+    camLat = -4.2;
+    camY = 3.85;
+    lookD = 12525.0;
+    lookLat = THREE.MathUtils.lerp(-9.5, 3.2, homeZenBlend);
+    lookY = 5.65;
   } else {
     camD = selectedStartDistance + 14.5 + Math.sin(elapsed * 0.18) * 0.65;
     camLat = -5.4;
@@ -2850,9 +2907,13 @@ function stepFrame({ skipRender = false, fixedDt = null } = {}) {
     const sceneryFocusD =
       homeCamMode === 'sumida'
         ? 4000
-        : homeCamMode === 'greencar'
-          ? homeD - 68
-          : homeD;
+        : homeCamMode === 'quadruple'
+          ? 7650
+          : homeCamMode === 'kanamachi'
+            ? 12420
+            : homeCamMode === 'greencar'
+              ? homeD - 68
+              : homeD;
     const homeFrame = route.getFrameAt(homeD);
     const homeZone = route.getTrackZoneAt(homeD);
     const nextStop = physics.getNextScheduledStop();
@@ -2881,7 +2942,7 @@ function stepFrame({ skipRender = false, fixedDt = null } = {}) {
       doorsOpen: false,
       serviceType: physics.serviceType,
       speedLimit: speedLimitObj.limit,
-      nextStopName: nextStop ? nextStop.nameKanji : '北千住',
+      nextStopName: nextStop ? nextStop.nameKanji : '松戸',
       remainingMeters: nextStop ? nextStop.stopDistance - homeD : 0,
     });
     updateHomeShowcaseCamera(elapsed, rawDt);
@@ -2940,9 +3001,9 @@ function stepFrame({ skipRender = false, fixedDt = null } = {}) {
     if (atStation) {
       const diff = physState.distance - atStation.stopDistance;
       const signStr = diff >= 0 ? `+${diff.toFixed(2)}` : diff.toFixed(2);
-      if (atStation.id === 'kitasenju') {
+      if (atStation.id === 'matsudo') {
         showToast(
-          `終着 北千住駅 到着 ｜ [15] 停止目標との差 ${signStr} m — ご乗務お疲れさまでした`,
+          `終着 松戸駅 到着 ｜ [15] 停止目標との差 ${signStr} m — 15.7 km ご乗務お疲れさまでした`,
           7500
         );
       } else {
@@ -2996,7 +3057,7 @@ function stepFrame({ skipRender = false, fixedDt = null } = {}) {
     doorsOpen: physics.doorsOpen,
     serviceType: physics.serviceType,
     speedLimit: speedLimitObj.limit,
-    nextStopName: nextStop ? nextStop.nameKanji : '北千住',
+    nextStopName: nextStop ? nextStop.nameKanji : '松戸',
     remainingMeters,
     onWiperReversal: (dir) => {
       sound.playWiperBlade(dir);

@@ -943,15 +943,15 @@ body {
   color: var(--c-ink-sub);
 }
 
-/* JR東日本 駅名標カード列 */
+/* JR東日本 駅名標カード列（日暮里〜松戸 全5駅） */
 .jr-signboard-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .jr-station-card {
-  padding: 10px 11px;
+  padding: 9px 7px;
   border-radius: 10px;
   border: 2px solid #d5e0eb;
   background: #ffffff;

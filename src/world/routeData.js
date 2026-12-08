@@ -1,20 +1,24 @@
 import * as THREE from 'three';
 
 /**
- * JR常磐線（快速線 JJ）日暮里 (JJ02) 〜 北千住 (JJ05) 実寸 5,200m 路線・配線データ
+ * JR常磐線（快速線 JJ）日暮里 (JJ02) 〜 北千住 (JJ05) 〜 松戸 (JJ06) 実寸 15,700m 路線・配線データ
  *
  * 実物配線準拠:
- *   - 日暮里   (JJ02,    0m): 島式3・4番線ホーム（下り4番線＝右側ホーム、右隣+9.6mに上り3番線、
- *                             左側には東北本線通過複線・京浜東北・山手線ホーム群、右上に京成2層高架駅）
- *   - 三河島   (JJ03, 1200m): 島式1・2番線高架ホーム（下り1番線＝右側ホーム）
- *   - 南千住   (JJ04, 3400m): 島式1・2番線高架ホーム（下り1番線＝右側ホーム）
- *   - 北千住   (JJ05, 5200m): 都内JR唯一の2面3線（左側＝1番線単式ホーム、中央+4.3m＝2番線中線待避線、
- *                             その右＝2・3番線島式ホーム、+14.0m＝3番線上り本線、さらに東側に東武・日比谷線3階高架駅）
+ *   - 日暮里   (JJ02,     0m): 島式3・4番線ホーム（下り4番線＝右側ホーム、左側に在来線8線＋東北新幹線、右上に京成高架）
+ *   - 三河島   (JJ03,  1200m): 島式1・2番線高架ホーム（下り1番線＝右側ホーム）
+ *   - 南千住   (JJ04,  3400m): 島式1・2番線高架ホーム（下り1番線＝右側ホーム）
+ *   - 北千住   (JJ05,  5200m): 都内JR唯一の2面3線（左側＝1番線単式ホーム、中央+4.25m＝2番線中線待避線、右＝2・3番線島式）
+ *   - 荒川橋梁 (5680..6160m): 荒川放水路・綾瀬川を渡る全長480m・6連鋼下路ワーレントラス橋梁
+ *   - 綾瀬〜金町 複々線区間 (6420..12220m): 左側（北側）に千代田線直通・常磐緩行線（JL19綾瀬・JL20亀有・JL21金町）が並走、快速は最高120km/h快走！
+ *   - 金町立体交差 (12220..12780m): 常磐緩行線複線が高架橋で快速線の上空(+7.4m)を跨ぎ、左（北側）から右（南側）へ入替！
+ *   - 江戸川橋梁 (13260..13680m): 東京都葛飾区から千葉県松戸市へ渡る全長420m・5連鋼下路ワーレントラス橋梁
+ *   - 松戸車両センター (14420..15080m): 左手（西側）に広がる常磐緩行線E233系2000番台等の電留線群
+ *   - 松戸     (JJ06, 15700m): 下り1番線（進行方向「右側」に1・2番線島式ホーム）＋2番線中線＋3番線上り本線＋4〜6番線緩行線＋右端に京成松戸線（新京成）＆アトレ松戸橋上駅舎
  */
 
 export const ROUTE_START_BUFFER = -240;
-export const ROUTE_END_BUFFER = 5500;
-export const ROUTE_TOTAL_LENGTH = 5200;
+export const ROUTE_END_BUFFER = 16020;
+export const ROUTE_TOTAL_LENGTH = 15700;
 export const TRACK_GAUGE = 1.067;
 export const TRACK_SEPARATION = 3.8;
 
@@ -32,7 +36,7 @@ export const STATIONS = [
     stopDistance: 0,
     platformStart: -218,
     platformEnd: 24,
-    platformSide: 'right', // 実物通り：下り4番線は進行方向「右側」が3・4番線島式ホーム！
+    platformSide: 'right',
     stopRapid: true,
     stopSpecialRapid: true,
     roofRatio: 0.92,
@@ -50,7 +54,7 @@ export const STATIONS = [
     stopDistance: 1200,
     platformStart: 982,
     platformEnd: 1220,
-    platformSide: 'right', // 島式1面2線（右側ホーム）
+    platformSide: 'right',
     stopRapid: true,
     stopSpecialRapid: false,
     roofRatio: 0.80,
@@ -68,7 +72,7 @@ export const STATIONS = [
     stopDistance: 3400,
     platformStart: 3182,
     platformEnd: 3420,
-    platformSide: 'right', // 島式1面2線（右側ホーム）
+    platformSide: 'right',
     stopRapid: true,
     stopSpecialRapid: false,
     roofRatio: 0.84,
@@ -92,7 +96,87 @@ export const STATIONS = [
     stopSpecialRapid: true,
     roofRatio: 0.98,
   },
+  {
+    id: 'matsudo',
+    code: 'JJ 06',
+    nameKanji: '松戸',
+    nameKana: 'まつど',
+    nameEn: 'Matsudo',
+    prevName: '北千住',
+    nextName: '柏',
+    trackLabel: '1番線 常磐線（快速）柏・取手・土浦・水戸方面',
+    transferText: '常磐線（各駅停車）4〜6番線・京成松戸線（新京成）7・8番線',
+    stopDistance: 15700,
+    platformStart: 15455,
+    platformEnd: 15730,
+    platformSide: 'right', // 実物通り：下り1番線は進行方向「右側」が1・2番線島式ホーム！
+    hasCenterSiding: true,
+    rightEdgeTrackOffset: 9.6,
+    stopRapid: true,
+    stopSpecialRapid: true,
+    roofRatio: 0.94,
+  },
 ];
+
+/**
+ * 北千住〜松戸間で常磐線（快速・特別快速）が120km/hで高速通過する常磐緩行線（JL）3駅
+ */
+export const LOCAL_PASSING_STATIONS = [
+  {
+    id: 'ayase',
+    code: 'JL 19',
+    nameKanji: '綾瀬',
+    nameKana: 'あやせ',
+    nameEn: 'Ayase',
+    prevName: '北千住',
+    nextName: '亀有',
+    centerD: 7700,
+    platformStart: 7585,
+    platformEnd: 7815,
+  },
+  {
+    id: 'kameari',
+    code: 'JL 20',
+    nameKanji: '亀有',
+    nameKana: 'かめあり',
+    nameEn: 'Kameari',
+    prevName: '綾瀬',
+    nextName: '金町',
+    centerD: 9900,
+    platformStart: 9785,
+    platformEnd: 10015,
+  },
+  {
+    id: 'kanamachi',
+    code: 'JL 21',
+    nameKanji: '金町',
+    nameKana: 'かなまち',
+    nameEn: 'Kanamachi',
+    prevName: '亀有',
+    nextName: '松戸',
+    centerD: 11800,
+    platformStart: 11685,
+    platformEnd: 11915,
+  },
+];
+
+/**
+ * 路線上の4大河川橋梁（鋼下路ワーレントラス区間）定義
+ */
+export const RIVER_BRIDGES = [
+  { id: 'sumida', name: '隅田川橋梁', start: 3945, end: 4190, spans: 3, waterWidth: 225, color: 0x56806c },
+  { id: 'arakawa', name: '荒川・綾瀬川橋梁', start: 5680, end: 6160, spans: 6, waterWidth: 460, color: 0x4c7c8e },
+  { id: 'nakagawa', name: '中川橋梁', start: 10820, end: 11000, spans: 2, waterWidth: 165, color: 0x6a7d5c },
+  { id: 'edogawa', name: '江戸川橋梁', start: 13260, end: 13680, spans: 5, waterWidth: 400, color: 0x8c4c3e },
+];
+
+export function isOnAnyRiverBridge(d, margin = 0) {
+  for (let i = 0; i < RIVER_BRIDGES.length; i++) {
+    const b = RIVER_BRIDGES[i];
+    if (d >= b.start - margin && d <= b.end + margin) return true;
+  }
+  return false;
+}
 
 export const SPEED_LIMITS = [
   { start: -250, end: 160, limit: 55, label: '日暮里構内分岐' },
@@ -101,7 +185,16 @@ export const SPEED_LIMITS = [
   { start: 1380, end: 3820, limit: 95, label: '高架直線区間' },
   { start: 3820, end: 4320, limit: 85, label: '隅田川橋梁' },
   { start: 4320, end: 4850, limit: 75, label: '千住関屋カーブ' },
-  { start: 4850, end: 5550, limit: 45, label: '北千住進入分岐' },
+  { start: 4850, end: 5380, limit: 45, label: '北千住構内分岐' },
+  { start: 5380, end: 5660, limit: 75, label: '北千住北側アプローチ' },
+  { start: 5660, end: 6220, limit: 95, label: '荒川・綾瀬川橋梁' },
+  { start: 6220, end: 6580, limit: 105, label: '小菅交差・複々線合流' },
+  { start: 6580, end: 12120, limit: 120, label: '綾瀬〜金町 複々線快走区間' },
+  { start: 12120, end: 12860, limit: 110, label: '金町立体交差区間' },
+  { start: 12860, end: 13740, limit: 120, label: '江戸川橋梁・県境快走区間' },
+  { start: 13740, end: 14420, limit: 95, label: '松戸アプローチ曲線' },
+  { start: 14420, end: 15220, limit: 85, label: '松戸車両センター脇' },
+  { start: 15220, end: 16050, limit: 60, label: '松戸進入分岐' },
 ];
 
 export const TRACK_ZONES = [
@@ -112,7 +205,20 @@ export const TRACK_ZONES = [
   { start: 3250, end: 3940, type: 'viaduct_ballast', label: '南千住高架' },
   { start: 3940, end: 4195, type: 'truss_bridge', label: '隅田川橋梁（鋼トラス）' },
   { start: 4195, end: 4840, type: 'viaduct_ballast', label: '千住関屋高架（京成線跨線）' },
-  { start: 4840, end: 5550, type: 'turnout', label: '北千住駅構内' },
+  { start: 4840, end: 5380, type: 'turnout', label: '北千住駅構内' },
+  { start: 5380, end: 5675, type: 'viaduct_ballast', label: '北千住〜荒川盛土高架' },
+  { start: 5675, end: 6165, type: 'truss_bridge', label: '荒川・綾瀬川橋梁（6連鋼トラス）' },
+  { start: 6165, end: 7450, type: 'viaduct_ballast', label: '小菅・綾瀬アプローチ複々線' },
+  { start: 7450, end: 9650, type: 'viaduct_ballast', label: '綾瀬〜亀有 複々線120km/h高架' },
+  { start: 9650, end: 10815, type: 'viaduct_ballast', label: '亀有高架（環七通り交差）' },
+  { start: 10815, end: 11005, type: 'truss_bridge', label: '中川橋梁（鋼トラス）' },
+  { start: 11005, end: 12150, type: 'viaduct_ballast', label: '金町複々線・新金貨物線並走' },
+  { start: 12150, end: 12850, type: 'viaduct_ballast', label: '金町立体交差（緩行線跨線橋）' },
+  { start: 12850, end: 13255, type: 'viaduct_ballast', label: '江戸川堤防アプローチ' },
+  { start: 13255, end: 13685, type: 'truss_bridge', label: '江戸川橋梁（都県境5連鋼トラス）' },
+  { start: 13685, end: 14400, type: 'viaduct_ballast', label: '松戸古ヶ崎築堤区間' },
+  { start: 14400, end: 15220, type: 'freight_yard', label: '松戸車両センター並走区間' },
+  { start: 15220, end: 16050, type: 'turnout', label: '松戸駅構内' },
 ];
 
 export const LANDMARKS = {
@@ -128,6 +234,22 @@ export const LANDMARKS = {
   keiseiSekiyaUnderpass: 4380,
   kitasenjuTurnoutStart: 4810,
   kitasenjuTurnoutEnd: 5360,
+  arakawaBridgeStart: 5680,
+  arakawaBridgeEnd: 6160,
+  kosugeTobuC2Overpass: 6330,
+  localPortalStart: 6420,
+  ayaseStationCenter: 7700,
+  kameariStationCenter: 9900,
+  nakagawaBridgeStart: 10820,
+  nakagawaBridgeEnd: 11000,
+  kanamachiStationCenter: 11800,
+  kanamachiFlyoverCenter: 12500,
+  edogawaBridgeStart: 13260,
+  edogawaBridgeEnd: 13680,
+  matsudoDepotStart: 14420,
+  matsudoDepotEnd: 15080,
+  matsudoTurnoutStart: 15260,
+  matsudoTurnoutEnd: 15880,
 };
 
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
@@ -139,19 +261,35 @@ function smoothstep(a, b, x) {
 
 function headingAtDistance(d) {
   let h = -30;
-  h += 106 * smoothstep(160, 960, d);    // 日暮里(-30°) -> 三河島大カーブ(+76°)
-  h -= 58 * smoothstep(1350, 2280, d);   // -> 隅田川貨物駅・南千住(+18°)
-  h -= 8 * smoothstep(3480, 3880, d);    // -> 隅田川橋梁(+10°)
-  h -= 8 * smoothstep(4260, 4820, d);    // -> 北千住ターミナル(+2°)
+  h += 106 * smoothstep(160, 960, d);      // 日暮里(-30°) -> 三河島大カーブ(+76°)
+  h -= 58 * smoothstep(1350, 2280, d);     // -> 隅田川貨物駅・南千住(+18°)
+  h -= 8 * smoothstep(3480, 3880, d);      // -> 隅田川橋梁(+10°)
+  h -= 8 * smoothstep(4260, 4820, d);      // -> 北千住ターミナル(+2°)
+  // --- 北千住 (5200m) ▸ 松戸 (15700m) 実地形準拠線形 ---
+  h += 44 * smoothstep(5360, 6240, d);     // -> 荒川橋梁・小菅(+46° 北東)
+  h += 24 * smoothstep(6520, 7480, d);     // -> 綾瀬・亀有複々線高架(+70° 東北東)
+  h += 6 * smoothstep(8600, 9650, d);      // -> 亀有駅前(+76°)
+  h -= 24 * smoothstep(10150, 11450, d);   // -> 中川橋梁・金町(+52° 北東)
+  h -= 6 * smoothstep(12200, 13100, d);    // -> 江戸川橋梁(+46°)
+  h -= 34 * smoothstep(13720, 14550, d);   // -> 千葉県松戸車両センター脇カーブ(+12° 北北東)
+  h -= 4 * smoothstep(14950, 15420, d);    // -> 松戸駅構内直線(+8°)
   return (h * Math.PI) / 180;
 }
 
 function elevationAtDistance(d) {
   let y = 5.2;
-  y += 3.0 * smoothstep(80, 750, d);     // 日暮里掘割地平(5.2m) -> 三河島高架(8.2m)
-  y += 0.6 * smoothstep(1500, 2200, d);  // -> 8.8m
-  y += 2.6 * smoothstep(3450, 3920, d);  // -> 隅田川橋梁(11.4m)
-  y -= 4.6 * smoothstep(4350, 4920, d);  // -> 北千住1階ホーム(6.8m)
+  y += 3.0 * smoothstep(80, 750, d);       // 日暮里掘割地平(5.2m) -> 三河島高架(8.2m)
+  y += 0.6 * smoothstep(1500, 2200, d);    // -> 8.8m
+  y += 2.6 * smoothstep(3450, 3920, d);    // -> 隅田川橋梁(11.4m)
+  y -= 4.6 * smoothstep(4350, 4920, d);    // -> 北千住1階ホーム(6.8m)
+  // --- 北千住 (5200m) ▸ 松戸 (15700m) 縦断勾配 ---
+  y += 5.0 * smoothstep(5310, 5660, d);    // -> 荒川放水路・綾瀬川トラス橋梁(11.8m)
+  y -= 2.6 * smoothstep(6180, 6650, d);    // -> 綾瀬・亀有 連続複々線高架橋(9.2m)
+  y += 1.8 * smoothstep(10480, 10800, d);  // -> 中川橋梁(11.0m)
+  y -= 2.2 * smoothstep(11020, 11450, d);  // -> 金町駅付近高架・盛土(8.8m)
+  y -= 2.4 * smoothstep(12040, 12440, d);  // -> 金町立体交差（緩行線跨線橋アンダークロス: 6.4m）
+  y += 5.2 * smoothstep(12840, 13240, d);  // -> 江戸川スーパー堤防＆5連トラス橋梁(11.6m)
+  y -= 5.4 * smoothstep(13700, 14360, d);  // -> 松戸車両センター・松戸駅地平ホーム(6.2m)
   return y;
 }
 
@@ -279,8 +417,17 @@ export class RouteGeometry {
     const widenMinamiSenju = bell(3025, 3165, 3435, 3575) * 5.8;
     // 北千住 2面3線（中線＋島式ホーム）拡幅 (+10.2m -> 計 14.0m)
     const widenKitaSenju = bell(4680, 4890, 5265, 5475) * 10.2;
+    // 松戸 1〜3番線（1・2番線島式ホーム＋2番線中線＋3番線上り本線）拡幅 (+10.2m -> 計 14.0m)
+    const widenMatsudo = bell(15160, 15390, 15765, 15965) * 10.2;
 
-    return TRACK_SEPARATION + widenNippori + widenMikawashima + widenMinamiSenju + widenKitaSenju;
+    return (
+      TRACK_SEPARATION +
+      widenNippori +
+      widenMikawashima +
+      widenMinamiSenju +
+      widenKitaSenju +
+      widenMatsudo
+    );
   }
 
   getUpTrackPositionAt(d) {
@@ -334,6 +481,106 @@ export class RouteGeometry {
       return (1.0 - smoothstep(5245, LANDMARKS.kitasenjuTurnoutEnd, d)) * 4.25;
     }
     return 4.25;
+  }
+
+  /**
+   * 松戸駅 2番線（快速待避・中線：d = 15260m .. 15880m）の横オフセット (m)
+   * 1・2番線島式ホーム(+1.62..+7.98m)のすぐ右外側 +9.60m を走り、前後で下り1番線(0.0m)/上り3番線へ接続
+   */
+  getMatsudoMiddleTrackOffset(d) {
+    if (d < LANDMARKS.matsudoTurnoutStart || d > LANDMARKS.matsudoTurnoutEnd) {
+      return null;
+    }
+    if (d < 15425) {
+      return smoothstep(LANDMARKS.matsudoTurnoutStart, 15425, d) * 9.6;
+    }
+    if (d > 15755) {
+      return (1.0 - smoothstep(15755, LANDMARKS.matsudoTurnoutEnd, d)) * 9.6;
+    }
+    return 9.6;
+  }
+
+  /**
+   * 常磐緩行線（各駅停車 JL・千代田線直通 E233系2000番台）複線の横オフセット＆相対高さ
+   *   trackIdx = 0 : 緩行線 下り（我孫子・取手方面）
+   *   trackIdx = 1 : 緩行線 上り（北千住・代々木上原方面）
+   * 実物配線準拠:
+   *   - d = 6400..6840m : 千代田線地下トンネル抗口から左側（北側）高架へ駆け上がるU字アプローチ
+   *   - d = 6840..12200m: 快速線の左側（-7.0m / -10.8m、綾瀬・亀有・金町では島式ホームを挟み -7.0m / -15.8m）を並走
+   *   - d = 12060..12940m: 金町立体交差！緩行線複線が +7.45m のコンクリート高架橋で快速線の上空を左→右へオーバークロス！
+   *   - d = 12940..16020m: 快速線の右側（南側：江戸川橋梁 +9.6m / +13.4m → 松戸駅4〜6番線 +21.3m / +30.1m）を並走
+   */
+  getJobanLocalLateralAndY(d, trackIdx = 0) {
+    if (d < 6400) return null;
+
+    const bell = (start, pStart, pEnd, end) => {
+      if (d <= start || d >= end) return 0;
+      if (d >= pStart && d <= pEnd) return 1;
+      if (d < pStart) return smoothstep(start, pStart, d);
+      return 1.0 - smoothstep(pEnd, end, d);
+    };
+
+    // 綾瀬・亀有・金町の緩行線島式ホーム拡幅（trackIdx=1 のみ外側へ -5.0m 拡幅）
+    let leftIslandWiden = 0;
+    for (let i = 0; i < LOCAL_PASSING_STATIONS.length; i++) {
+      const st = LOCAL_PASSING_STATIONS[i];
+      leftIslandWiden += bell(
+        st.platformStart - 135,
+        st.platformStart - 12,
+        st.platformEnd + 12,
+        st.platformEnd + 135
+      );
+    }
+
+    const leftLat = trackIdx === 0 ? -7.0 : -10.8 - leftIslandWiden * 5.0;
+
+    // 松戸側の右側（南側）オフセット（松戸構内では上り3番線拡幅と連動し、緩行線島式ホームも拡幅）
+    const upOff = this.getUpTrackOffset(d);
+    const matsudoLocalIsland = bell(15220, 15435, 15750, 15920) * 5.0;
+    const rightBase0 = 9.6 + Math.max(0, upOff - TRACK_SEPARATION) * 1.15;
+    const rightLat = trackIdx === 0 ? rightBase0 : rightBase0 + 3.8 + matsudoLocalIsland;
+
+    const crossT = smoothstep(12280, 12720, d);
+    const lat = THREE.MathUtils.lerp(leftLat, rightLat, crossT);
+
+    // 相対高さ: 6420..6840m 地下トンネルアプローチ + 12060..12940m 金町オーバークロス跨線橋 (+7.45m)
+    let offY = 0;
+    if (d < 6840) {
+      offY = -5.2 * (1.0 - smoothstep(6420, 6840, d));
+    } else if (d > 12060 && d < 12940) {
+      const flyUp = smoothstep(12060, 12360, d);
+      const flyDown = 1.0 - smoothstep(12640, 12940, d);
+      offY = 7.45 * Math.min(flyUp, flyDown);
+    }
+
+    return { lat, offY, crossT };
+  }
+
+  getJobanLocalTrackPoint(d, trackIdx = 0) {
+    const info = this.getJobanLocalLateralAndY(d, trackIdx);
+    if (!info) return null;
+
+    const samplePos = (sd) => {
+      const clamped = Math.max(6400, Math.min(this.maxD - 1.01, sd));
+      const f = this.getFrameAt(clamped);
+      const hr = new THREE.Vector3().crossVectors(f.tangent, WORLD_UP).normalize();
+      const inf = this.getJobanLocalLateralAndY(clamped, trackIdx) || info;
+      return f.position.clone().addScaledVector(hr, inf.lat).addScaledVector(WORLD_UP, inf.offY);
+    };
+
+    const position = samplePos(d);
+    const pPrev = samplePos(d - 0.8);
+    const pNext = samplePos(d + 0.8);
+    const tangent = pNext.sub(pPrev);
+    if (tangent.lengthSq() < 1e-8) {
+      tangent.copy(this.getFrameAt(d).tangent);
+    } else {
+      tangent.normalize();
+    }
+    const right = new THREE.Vector3().crossVectors(tangent, WORLD_UP).normalize();
+    const up = new THREE.Vector3().crossVectors(right, tangent).normalize();
+
+    return { position, tangent, right, up, lat: info.lat, offsetY: info.offY };
   }
 
   getSpeedLimitAt(d) {
